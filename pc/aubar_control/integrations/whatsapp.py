@@ -2,6 +2,7 @@
 from dataclasses import dataclass,field
 import http.client
 import json
+import os
 import re
 import socket
 import webbrowser
@@ -18,14 +19,34 @@ class WhatsAppError(Exception):
     pass
 
 
-def is_open_web_command(text):
-    """Only an explicit request to open the fixed WhatsApp Web page."""
-    return bool(re.fullmatch(
+def match_open_command(text):
+    """Return the destination only for an explicit owner opening command."""
+    match = re.fullmatch(
         r'(?:aubar[,.:]?\s+)?(?:por favor[, ]+)?'
         r'(?:(?:pod[eé]s|puedes)\s+)?'
         r'(?:abr[ií]|abre|abrir|abrime|[aá]breme)\s+'
-        r'(?:whats\s*app|wsp|wpp)(?:\s+web)?(?:\s+por favor)?[.!]?',
-        ' '.join(text.strip().split()), flags=re.I))
+        r'(?:whats\s*app|wsp|wpp)(?:\s+(web|desktop|de escritorio))?'
+        r'(?:\s+por favor)?[.!]?',
+        ' '.join(text.strip().split()), flags=re.I)
+    if match is None:
+        return None
+    return 'web' if (match.group(1) or '').lower() == 'web' else 'desktop'
+
+
+def is_open_web_command(text):
+    return match_open_command(text) == 'web'
+
+
+def open_whatsapp_desktop(*, opener=None, cancel_event=None):
+    if cancel_event is not None and cancel_event.is_set():
+        return 'Apertura de WhatsApp Desktop cancelada.', None
+    try:
+        # Windows resolves the installed WhatsApp app through its URI handler.
+        (opener or os.startfile)('whatsapp:')
+    except Exception:
+        return 'No se pudo abrir WhatsApp Desktop. Revisá que la aplicación esté instalada en Windows.', None
+    message = 'Abrí WhatsApp Desktop.'
+    return message, message
 
 
 def open_whatsapp_web(*, opener=None, cancel_event=None):

@@ -11,8 +11,8 @@ import time
 from ...config.settings import load_groq_config
 from ...device.session import DeviceSession, available_ports
 from ...device.protocol import DeviceError
-from ...integrations.youtube import match_youtube_command, open_youtube
-from ...integrations.whatsapp import InboxPoller, is_open_web_command, open_whatsapp_web
+from ...integrations.local_commands import match_local_commands, run_local_commands
+from ...integrations.whatsapp import InboxPoller
 from ...models.avatar.ai_avatar import normalize_reply
 from ..assistant.conversation import Conversation
 from ..assistant.groq_client import GroqService, GroqError
@@ -64,7 +64,7 @@ class DesktopRuntime:
 
     @property
     def busy(self):
-        return any(k in self.jobs for k in ('reply', 'youtube', 'whatsapp_web', 'transcribe', 'record_start', 'record_finish')) or self.recording
+        return any(k in self.jobs for k in ('reply', 'local_commands', 'transcribe', 'record_start', 'record_finish')) or self.recording
 
     @property
     def connected(self):
@@ -115,27 +115,20 @@ class DesktopRuntime:
             return False
         self.stop_voice()
         self.automatic.pause()
-        if is_open_web_command(text):
+        commands = match_local_commands(text, previous_query=self.last_youtube_query)
+        if commands:
             self.emit('user', text)
             self.youtube_cancel = Event()
             cancel = self.youtube_cancel
-            self._job('whatsapp_web', self.worker, lambda: open_whatsapp_web(cancel_event=cancel))
+            self._job('local_commands', self.worker, lambda: run_local_commands(commands, cancel_event=cancel))
             self.last_youtube_query = ''
-            self.emit('status', 'Abriendo WhatsApp Web…')
+            self.emit('status', 'Ejecutando acciones…')
             return True
         action = match_command(text)
-        youtube = match_youtube_command(text, previous_query=self.last_youtube_query)
         if action is not None:
             self.emit('user', text)
             self.select(action)
             self.emit('assistant', action.label)
-            return True
-        if youtube is not None:
-            self.emit('user', text)
-            self.youtube_cancel = Event()
-            cancel = self.youtube_cancel
-            self._job('youtube', self.worker, lambda: open_youtube(youtube, cancel_event=cancel), context=youtube)
-            self.emit('status', 'Abriendo YouTube…')
             return True
         if self.config is None:
             self.emit('error', 'Configurá GROQ_API_KEY en .env y recargá la configuración.')
@@ -246,10 +239,11 @@ class DesktopRuntime:
                     self.speak(reply)
                 else:
                     self.emit('status', 'Respuesta lista · Aubar Director local')
-        elif kind in ('youtube', 'whatsapp_web'):
+        elif kind == 'local_commands':
+            result, self.last_youtube_query = result
             message, confirmation = result
-            if confirmation and context and context.query:
-                self.last_youtube_query = context.query
+            if confirmation:
+                message = confirmation = 'Listo, amigo.'
             self.emit('assistant', message)
             if confirmation and self.voice:
                 self.speak(normalize_reply(confirmation))

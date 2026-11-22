@@ -83,6 +83,12 @@ def match_youtube_command(text, *, previous_query=None):
         r'(?:(?:despu[eé]s|luego)\s+)?'+PLAY_VERB+
         r'(?:\s+(?:(?:el\s+)?(?P<ordinal>'+ORDINAL+r')(?:\s+(?:resultado|v[ií]deo))?|el v[ií]deo|ese v[ií]deo))?[.!]?',
         text, re.IGNORECASE)
+    if playback is None:
+        # A direct sequence can omit both "y" and punctuation. Require an
+        # explicit result position so ordinary search titles remain intact.
+        playback = re.fullmatch(r'(.+?)\s+'+PLAY_VERB+
+            r'\s+(?:el\s+)?(?P<ordinal>'+ORDINAL+r')'
+            r'(?:\s+(?:resultado|v[ií]deo))?[.!]?', text, re.IGNORECASE)
     # A quoted video title may itself contain words that look like a command.
     if playback and (playback[1].count('"') % 2 or playback[1].count('«') != playback[1].count('»')):
         playback = None
@@ -104,7 +110,8 @@ def match_youtube_command(text, *, previous_query=None):
             return YouTubeAction('play' if playback else operation, query, position)
         match = re.fullmatch(verb+r'\s+'+location+r'(?:\s+(.*))?', text, re.IGNORECASE)
         if match:
-            return YouTubeAction('play' if playback else operation, (match.group(1) or '').strip(), position)
+            query = re.sub(r'^de\s+', '', (match.group(1) or '').strip(), flags=re.IGNORECASE)
+            return YouTubeAction('play' if playback else operation, query, position)
         match = re.fullmatch(verb+r'(?:\s+(.*?))?\s+'+location+r'[.!]?', text, re.IGNORECASE)
         if match:
             return YouTubeAction('play' if playback else operation, (match.group(1) or '').strip(), position)

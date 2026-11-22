@@ -133,7 +133,20 @@ del retrato pueden funcionar sin internet. Groq, el portfolio, YouTube y WhatsAp
 requieren conexión. Para tu propio portfolio, configurá una API compatible en
 `AUBAR_PORTFOLIO_API_URL`; el ejemplo apunta al portfolio del autor.
 
+También podés decir o escribir `abrir ig`, `abrir x`, `abrir fb`, `abrir linkedin`,
+`abrir tiktok` o `abrir twitch` para abrir sus sitios en el navegador. Acepta
+`abrí`, `abre` y los nombres completos (`Instagram`, `Facebook`, `Twitter`).
+Estas acciones confirman con «Listo, amigo» y no requieren Groq.
+Podés combinarlas: `abrí ig, x y fb`, o
+`abrí x, abrí youtube y buscá mcr venom y reproducí el segundo video`.
+Aubar ejecuta las acciones en orden y confirma una sola vez al terminar.
+
 ## WhatsApp opcional
+
+En el panel de escritorio, decí o escribí `abrí wsp` para abrir WhatsApp Desktop
+(requiere la app instalada en Windows), o `abrí wsp web` para abrir WhatsApp Web
+en el navegador. También acepta `WhatsApp` y `wpp`. Abrir cualquiera de las dos
+versiones no requiere configurar el puente.
 
 El puente se limita a contactos autorizados y necesita una cuenta para vincular.
 No es un servicio público listo para responder a cualquier número.
