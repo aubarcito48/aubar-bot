@@ -253,3 +253,59 @@ checkout se actualiza la ruta del banco de imágenes, sin regenerarlo:
 ```
 
 Los recursos y modelos conservan las licencias incluidas en sus archivos y descargas.
+
+
+## Fondo original del retrato
+
+El banco compartido por el visor de PC y el firmware conserva ahora los fondos
+originales. Las fuentes de video `con-fondo` y las poses WebP originales permanecen
+intactas; se conservan los índices de los primeros 1146 cuadros. El banco actual
+contiene 1276 cuadros y una paleta compartida de 160 colores para entrar en la placa.
+
+```powershell
+python tools/avatar/generate_portrait_firmware.py --background original
+```
+
+Antes de regenerar el banco, ejecutá `tools/avatar/prepare_supplied_emotions.py`
+con el Python de autoría que tenga PyAV, Pillow y NumPy. El empaquetador requiere
+Pillow y NumPy. La opción
+`--background transparent` permite volver a generar los recortes anteriores.
+Reiniciá el panel de PC después de cambiar el banco. Regenerar estos archivos
+no cambia la placa conectada: el ESP32 necesita compilar y cargar el firmware.
+Las emociones automáticas generales siguen en pausa; solo hay una sonrisa social
+breve y actuaciones solicitadas explícitamente.
+
+
+## Sonrisa breve de saludo y despedida
+
+El director de producción reconoce saludos/despedidas breves cuando la respuesta
+los acompaña. Marca el turno neutral con `delivery=social-smile`: una sola
+síntesis, mismas palabras y voz. Reproduce durante 1,65 segundos el tramo de habla
+sonriente de la toma nueva y vuelve al habla habitual. Los pedidos literales,
+las explicaciones sobre saludos y las actuaciones explícitas no reciben esta marca.
+
+La extensión USB opcional `SPEECH smile` entra una vez en el tramo sonriente del
+habla. Las renovaciones de la señal no reinician el video. El panel retrocede a
+`SPEECH on` si el firmware anterior no admite la extensión. El ESP32 conserva
+su reloj de animación local; el visor de PC usa el reloj del audio.
+
+## Enojo como reacción continua
+
+El enojo solicitado explícitamente reproduce una sola pasada de los cuadros
+30 a 118 de `assets/avatar/tramo-06-enojo/videos/enojado.mp4`. Después vuelve al
+habla habitual con una transición suave. Conserva los cambios de expresión de la
+toma original: es una reacción breve, sin repetir un bucle corto ni prometer
+sincronización por fonema.
+
+En un mensaje con varias líneas, una instrucción como `repetí enojado: ...`
+se aplica únicamente al texto literal encontrado en la respuesta. El saludo y la
+despedida quedan neutrales. Si el texto no coincide o es ambiguo, no se aplica
+el enojo a toda la respuesta.
+
+Validación de este avance: 88 pruebas unitarias y firmware comprobado en COM3,
+con verificación de escritura y cero errores de decodificación en la prueba USB.
+Ejecutar las pruebas desde la raíz:
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest discover -s pc/tests
+```

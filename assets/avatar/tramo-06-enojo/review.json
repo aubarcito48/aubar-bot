@@ -1,0 +1,53 @@
+{
+  "source": "videos/enojado.mp4",
+  "sha256": "312f18892f3752b8d7629fc31d9ad89dc51978f73788721348605f8fdcfcb370",
+  "fps": 24,
+  "frameCount": 240,
+  "size": [
+    720,
+    1280
+  ],
+  "status": "review-needed-not-integrated",
+  "observations": [
+    {
+      "rangeFrames": [
+        0,
+        12
+      ],
+      "observation": "Near-neutral introduction, mouth closed."
+    },
+    {
+      "rangeFrames": [
+        18,
+        36
+      ],
+      "observation": "Brow contracts; angry expression becomes readable."
+    },
+    {
+      "rangeFrames": [
+        36,
+        57
+      ],
+      "observation": "Talking with firm brow; candidate excerpt, still needs voice-clock alignment."
+    },
+    {
+      "rangeFrames": [
+        60,
+        96
+      ],
+      "observation": "Smiling mouth and raised cheeks during multiple speaking frames; brow remains contracted. Inconsistent sustained anger."
+    },
+    {
+      "rangeFrames": [
+        144,
+        239
+      ],
+      "observation": "Mouth mostly closed; brow remains contracted. No clear return to the initial neutral face."
+    }
+  ],
+  "limits": [
+    "Visual inspection only; no claim about audio emotional delivery.",
+    "No app, playback bank or device firmware changed.",
+    "Do not use the entire clip as an approved angry speech loop."
+  ]
+}

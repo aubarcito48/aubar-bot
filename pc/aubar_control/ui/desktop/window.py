@@ -196,6 +196,8 @@ class AubarWindow(QMainWindow):
         self._restore_layout()
         try:
             self.player = PortraitPlayer()
+            self.runtime.speech_visual_available = lambda emotion: (
+                self.player is not None and self.player.can_speak_emotion(emotion))
         except (OSError, ValueError, KeyError, IndexError) as error:
             self.avatar_hint.setText('No se pudo cargar el retrato. Revisá el banco de imágenes del firmware.')
             self.last_error = str(error)
@@ -493,6 +495,12 @@ class AubarWindow(QMainWindow):
         elif kind == 'visual':
             if self.player:
                 self.player.select(value)
+        elif kind == 'social_smile':
+            if self.player:
+                self.player.set_social_smile(value)
+        elif kind == 'speech_frame':
+            if self.player:
+                self.player.set_speech_frame(value)
         elif kind == 'speaking':
             if self.player:
                 self.player.set_speaking(value)

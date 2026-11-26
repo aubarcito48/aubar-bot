@@ -17,6 +17,7 @@ struct UsbCommand {
   AvatarAnimationId animation = AvatarAnimationId::None;
   bool hasLook = false;
   bool speaking = false;
+  bool speechSmile = false;
 };
 
 class UsbProtocol {
@@ -73,6 +74,7 @@ class UsbProtocol {
       parsed.type = UsbCommandType::Speech;
       if (!argument) return UsbParseResult::InvalidArgument;
       if (strcmp(argument,"on")==0) parsed.speaking=true;
+      else if (strcmp(argument,"smile")==0) { parsed.speaking=true; parsed.speechSmile=true; }
       else if (strcmp(argument,"off")!=0) return UsbParseResult::InvalidArgument;
     } else if (strcmp(buffer_, "STATUS") == 0) {
       if (argument) return UsbParseResult::InvalidArgument;

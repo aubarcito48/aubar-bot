@@ -197,6 +197,19 @@ class KokoroBackend(ProcessSpeechBackend):
         return bool(self.playback)
 
     @property
+    def speech_frame(self):
+        state = self.playback
+        motion = state.get('motion', {})
+        if not isinstance(motion, dict) or motion.get('fps') != 24:
+            return None
+        frames = motion.get('frames')
+        if not isinstance(frames, list) or not 1 <= len(frames) <= 7200:
+            return None
+        index = int((max(0., time.monotonic()-state.get('start', 0))+1e-6)*24)
+        frame = frames[min(index, len(frames)-1)]
+        return frame if type(frame) is int and 0 <= frame < 180 else None
+
+    @property
     def performance(self):
         state=self.playback
         elapsed=time.monotonic()-state.get('start',0)
@@ -260,6 +273,10 @@ class SpeechEngine:
     @property
     def performance(self):
         return getattr(self.backend,'performance',None) if self.playing else None
+
+    @property
+    def speech_frame(self):
+        return getattr(self.backend, 'speech_frame', None) if self.playing else None
 
     @property
     def articulating(self):

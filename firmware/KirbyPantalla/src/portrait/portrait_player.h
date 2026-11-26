@@ -31,14 +31,24 @@ class PortraitPlayer {
     if(!diagnostics.ready || (hasDrawn_ && now-lastDrawAt_<41)) return false;
     const auto scene=portraitScene(controller);
     const bool speaking=controller.speaking(now);
-    if(speaking && !wasSpeaking_) speechStartedAt_=now;
+    if(speaking && !wasSpeaking_) {
+      speechStartedAt_=now;
+      speechSmile_=controller.speechSmile();
+    }
     wasSpeaking_=speaking;
-    const auto face=speaking?portraitSpeechFace(scene):PortraitSpeechFace{0xffff,90,142};
+    const bool angryRequested=speaking && scene==PortraitScene::Angry;
+    if(angryRequested && !wasAngry_) angryStartedAt_=now;
+    wasAngry_=angryRequested;
+    const uint32_t angryTick=(now-angryStartedAt_)*24/1000;
+    const bool angryClip=angryRequested && angryTick<PORTRAIT_ANGRYSPEECH_COUNT;
+    const auto face=speaking && !angryRequested?portraitSpeechFace(scene):PortraitSpeechFace{0xffff,90,142};
     const bool plainSpeech=scene==PortraitScene::Front || scene==PortraitScene::IdleVideo ||
       scene==PortraitScene::ListeningVideo || scene==PortraitScene::SearchVideo;
-    const bool mouthTrack=speaking && (face.frame!=0xffff || plainSpeech);
+    const bool mouthTrack=speaking && (face.frame!=0xffff || plainSpeech || angryRequested);
+    const uint32_t speechTick=(now-speechStartedAt_)*24/1000;
+    const bool socialClip=speaking && plainSpeech && speechSmile_ && speechTick<40;
     // A logical eye-step change must not restart the same portrait animation.
-    const uint32_t selection=speaking ? 0x80000000u|static_cast<uint32_t>(scene) : (static_cast<uint32_t>(scene)<<16) |
+    const uint32_t selection=speaking ? 0x80000000u|(socialClip?0x40000000u:0)|(angryClip?0x20000000u:0)|static_cast<uint32_t>(scene) : (static_cast<uint32_t>(scene)<<16) |
       (controller.animation()==AvatarAnimationId::None ?
         static_cast<uint8_t>(controller.avatar().expressionId()) :
         256+static_cast<uint8_t>(controller.animation())) |
@@ -47,7 +57,9 @@ class PortraitPlayer {
       memcpy(previous_,pixels_,PORTRAIT_PIXELS*2);
       startedAt_=now; selection_=selection; fade_=hasDrawn_; lastBlend_=0;
     }
-    const uint16_t frame=mouthTrack ? PORTRAIT_SPEECH+speechFrame(now-speechStartedAt_) :
+    const uint16_t frame=angryClip ? PORTRAIT_ANGRYSPEECH+angryTick :
+      socialClip ? PORTRAIT_SOCIALSPEECH+(speechTick%PORTRAIT_SOCIALSPEECH_COUNT) :
+      mouthTrack ? PORTRAIT_SPEECH+speechFrame(now-speechStartedAt_,false) :
       portraitFrame(scene,now-startedAt_);
     const uint32_t elapsed=now-startedAt_;
     const uint16_t blend=!fade_ || elapsed>=220 ? 256 : elapsed*256/220;
@@ -127,7 +139,10 @@ class PortraitPlayer {
     }
     return true;
   }
-  static uint16_t speechFrame(uint32_t elapsed) {
+  static uint16_t speechFrame(uint32_t elapsed,bool smile) {
+    // Enter the native smile once with the voice. Renewing the USB speech
+    // lease never replays the greeting. Continue forward into normal speech.
+    if(smile) return (33+elapsed*24/1000)%PORTRAIT_SPEECH_COUNT;
     // Keep natural source motion. Never restart per syllable or per heartbeat.
     // Ping-pong avoids a discontinuous last-to-first cut in this supplied clip.
     constexpr uint16_t first=0,last=PORTRAIT_SPEECH_COUNT-1,span=last-first;
@@ -147,4 +162,7 @@ class PortraitPlayer {
   uint32_t selection_=0xffffffffu,startedAt_=0,lastDrawAt_=0,speechStartedAt_=0;
   uint16_t lastBlend_=0,decoded_=0xffff,cachedFace_=0xffff;
   bool hasDrawn_=false,fade_=false,wasSpeaking_=false;
+  bool speechSmile_=false;
+  bool wasAngry_=false;
+  uint32_t angryStartedAt_=0;
 };

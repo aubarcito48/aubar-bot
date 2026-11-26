@@ -1,0 +1,36 @@
+{
+  "source": "videos/gemini_generated_video_845898de.mp4",
+  "sha256": "6530c0e451ea1b7e74a12160340b707b794d114bea173daf3eeb614ced10288e",
+  "fps": 24,
+  "originalFrames": 240,
+  "preparedFrames": 144,
+  "size": [
+    180,
+    320
+  ],
+  "background": "original",
+  "ranges": {
+    "neutral": [
+      0,
+      11
+    ],
+    "smile_entrance": [
+      12,
+      36
+    ],
+    "speaking": [
+      37,
+      117
+    ],
+    "settle": [
+      118,
+      143
+    ]
+  },
+  "notes": [
+    "Authoring preparation only: not yet added to the firmware bank or production playback.",
+    "No source audio used in transition preview.",
+    "Final pose remains mildly smiling; neutral endpoints are similar, not pixel identical.",
+    "The 1.5 second closed-mouth entrance must not play over spoken words. Use its entrance before voice or select matching talking frames on the audio clock."
+  ]
+}

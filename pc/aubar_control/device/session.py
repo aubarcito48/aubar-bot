@@ -32,6 +32,7 @@ class DeviceSession:
         self.port: str | None = None
         self.version: int | None = None
         self.speech_supported = None
+        self.smile_supported = None
 
     @property
     def connected(self) -> bool:
@@ -42,6 +43,7 @@ class DeviceSession:
         self.port = None
         self.version = None
         self.speech_supported = None
+        self.smile_supported = None
         if connection is not None:
             try:
                 connection.close()
@@ -106,21 +108,27 @@ class DeviceSession:
             self.close()
             raise DeviceError("Se perdió la conexión USB. Revisá el cable y volvé a conectar.") from exc
 
-    def set_speaking(self, speaking: bool) -> bool:
+    def set_speaking(self, speaking: bool, *, smile=False) -> bool:
         """Optional v4 extension; old firmware safely declines the feature."""
         if not self.connected:
             raise DeviceError('Primero conectá el dispositivo.')
         if self.speech_supported is False:
             return False
-        message = 'SPEECH ' + ('on' if speaking else 'off')
+        smiling = speaking and smile and self.smile_supported is not False
+        message = 'SPEECH ' + ('smile' if smiling else 'on' if speaking else 'off')
         self._serial.write((message+'\n').encode('ascii'))
         reply = self._readline(time.monotonic()+self._timeout)
+        if smiling and reply in ('ERR UNKNOWN_COMMAND', 'ERR INVALID_ARGUMENT'):
+            self.smile_supported = False
+            return self.set_speaking(speaking)
         if reply == 'ERR UNKNOWN_COMMAND':
             self.speech_supported = False
             return False
         if reply != 'OK APPLIED '+message:
             raise DeviceError('El ESP32 no confirmó la animación de habla.')
         self.speech_supported = True
+        if smiling:
+            self.smile_supported = True
         return True
 
     def apply_action(self, action) -> DeviceStatus:

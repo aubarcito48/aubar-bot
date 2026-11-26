@@ -48,21 +48,25 @@ def _encoder():
     return tokenizer, session
 
 
-def encode_many(questions):
+def encode_many(questions, *, contextual=False):
     import numpy as np
     tokenizer, session = _encoder()
     results = []
     for offset in range(0, len(questions), 16):
         batch = questions[offset:offset+16]
-        encoded = tokenizer.encode_batch([instruction(q) for q in batch])
-        if any(not 0 < len(row.ids) <= 128 for row in encoded):
+        encoded = tokenizer.encode_batch([q[:1400] if contextual else instruction(q) for q in batch])
+        token_ids = [([token for token, active in zip(row.ids, row.attention_mask) if active]
+                      if contextual else row.ids) for row in encoded]
+        if contextual:
+            token_ids = [row[:127]+[row[-1]] if len(row)>128 else row for row in token_ids]
+        if any(not 0 < len(row) <= 128 for row in token_ids):
             raise ValueError('Aubar request exceeds semantic context; abstain')
-        length = max(len(row.ids) for row in encoded)
+        length = max(len(row) for row in token_ids)
         ids = np.zeros((len(batch), length), dtype=np.int64)
         mask = np.zeros_like(ids)
-        for i, row in enumerate(encoded):
-            ids[i, :len(row.ids)] = row.ids
-            mask[i, :len(row.ids)] = 1
+        for i, row in enumerate(token_ids):
+            ids[i, :len(row)] = row
+            mask[i, :len(row)] = 1
         fields = {'input_ids': ids, 'attention_mask': mask, 'token_type_ids': np.zeros_like(ids)}
         inputs = {item.name: fields[item.name] for item in session.get_inputs()}
         try:

@@ -1,6 +1,7 @@
 """Aubar's local performance director; never executes functions.
 
-The learned pilot recognizes requested acting styles, not a person's emotion.
+Explicit acting requests take precedence over the local contextual pilot.
+Situational reactions describe Aubar's performance, not a person's emotion.
 The full visual catalog remains available through explicit local commands.
 Runtime uses NumPy arrays, never pickle, sklearn, network or Isa weights.
 """
@@ -13,6 +14,7 @@ from pathlib import Path
 
 from ....models.avatar.ai_avatar import AvatarReply, PerformanceSegment, normalize_reply, safe_avatar_action
 from ....models.avatar.catalog import CATALOG
+from ....models.avatar.speech_policy import speech_emotion
 from ...recognition.voice_commands import match_command
 from .director_encoder import ENCODER_VERSION, REVISION, instruction
 from ...recognition.voice_commands import normalize
@@ -23,7 +25,28 @@ ONYX_PROFILES = {
     'angry': (.98, 1.08, 120), 'sad': (.94, .92, 180),
     'excited': (1.04, 1.05, 80), 'scared': (.97, .96, 140),
     'shy': (.96, .94, 120), 'laughing': (1.03, 1.02, 80),
+    'happy': (1.02, 1.02, 80), 'curious': (.99, 1.0, 100),
+    'suspicious': (.97, .98, 120), 'proud': (1.0, 1.02, 100),
+    'playful': (1.02, 1.02, 80), 'bored': (.95, .94, 140),
 }
+
+
+def performance_reply(text, action, *, contextual=False):
+    # Explicit requests need the same voice controls as contextual decisions.
+    profile = speech_emotion(action)
+    speed, energy, pause = ONYX_PROFILES.get(profile, (1.0, 1.0, 0))
+    if contextual and action.argument == 'surprised':
+        # Keep every generated word. Only the opening thought carries surprise.
+        opening = re.match(r'^(.{1,120}?[.!?…]+[»”\"]?)(?:\s+|$)', text)
+        head = opening[1] if opening else text
+        tail = text[len(head):].strip()
+        segments = [PerformanceSegment(head, action, 'Sorpresa breve', 1.04, 1.08, 100 if tail else 0)]
+        if tail:
+            neutral = safe_avatar_action('EXPRESSION', 'neutral')[0]
+            segments.append(PerformanceSegment(tail, neutral, 'Conversación natural', 1., 1., 0))
+        return AvatarReply(text, action, False, tuple(segments))
+    segment = PerformanceSegment(text, action, 'Aubar Director local', speed, energy, pause)
+    return AvatarReply(text, action, False, (segment,))
 
 
 def catalog_hash():
@@ -129,12 +152,28 @@ def requested_action(question):
         return safe_avatar_action('EXPRESSION', 'neutral')[0], 'explicit-neutral'
     if re.search(r'\b(?:explicame|explica|defini|define|significa|explain|means)\b', cue):
         return None
-    acting = re.search(r'\b(?:decime|dicime|deci|decilo|dime|di|dilo|lee|leeme|leelo|'
+    acting = re.search(r'\b(?:repeti|repite|repeat|decime|dicime|deci|decilo|dime|di|dilo|lee|leeme|leelo|'
                        r'habla|hablame|hables|responde|respondeme|actua|interpreta|'
                        r'ponete|ponte|say|reply|read|speak|act|perform)\b', cue)
     # Before the verb must be the whole style, not part of a sentence.
     before = cue[:acting.start()].strip() if acting else cue
     after = cue[acting.end():].strip() if acting else ''
+    for direction, identifier in (('izquierda', 'attentive-left'), ('derecha', 'far-right-glance'),
+                                   ('arriba', 'upward-side-glance'), ('abajo', 'downward-gaze')):
+        pattern = r'(?:mirando|mira|con la mirada)(?: hacia| a)?(?: la)? ' + direction
+        if (re.fullmatch(pattern, before) or acting and re.match(pattern+r'\b', after)):
+            return safe_avatar_action('EXPRESSION', identifier)[0], 'explicit-look-pose'
+    # A directional catalog pose inside a spoken request is still a pose,
+    # rather than the generic animation for that emotion.
+    for item in sorted(CATALOG['expressions'], key=lambda item:len(item['label']), reverse=True):
+        label = normalize(item['label'])
+        if not label.endswith((' izquierda', ' derecha')):
+            continue
+        pattern = re.escape(label).replace(r'\ izquierda', r' (?:a la |hacia la )?izquierda')
+        pattern = pattern.replace(r'\ derecha', r' (?:a la |hacia la )?derecha')
+        if (re.fullmatch(pattern, before) or
+            acting and re.match(r'(?:con (?:la )?expresion |expresion )?' + pattern + r'\b', after)):
+            return safe_avatar_action('EXPRESSION', item['id'])[0], 'explicit-catalog-pose'
     lead = r'(?:(?:esto|eso|el texto|un texto|la frase|este mensaje)\s+)?'
     modifier = r'(?:(?:con tono|en tono|de forma|de manera|in a|in an)\s+)?'
     for kind, identifier, forms in (
@@ -164,7 +203,7 @@ def requested_action(question):
     return None
 
 
-def direct_reply(text, question):
+def direct_reply(text, question, messages=(), *, contextual=True):
     """Preserve approved words; choose only catalog visuals and bounded Onyx controls."""
     neutral = normalize_reply(text)
     if not isinstance(question, str) or not question.strip() or len(question) > 1000 or '\x00' in question:
@@ -172,25 +211,33 @@ def direct_reply(text, question):
     action = match_command(question)
     if action is not None and action.command in ('EXPRESSION', 'ANIMATION') and action.look is None:
         # This chooses a visual. No USB command, browser action or MODE is executed.
-        return DirectorDecision(AvatarReply(neutral.text, action, False), 'explicit-catalog',
+        return DirectorDecision(performance_reply(neutral.text, action), 'explicit-catalog',
                                 action.command + ':' + action.argument, 1.0)
     explicit = requested_action(question)
     if explicit is not None:
         action, origin = explicit
-        return DirectorDecision(AvatarReply(neutral.text, action, False),
+        from .scoped_acting import scoped_reply
+        scoped = scoped_reply(neutral.text, question, action)
+        if scoped is not None:
+            return DirectorDecision(scoped, 'scoped-explicit',
+                                    action.command + ':' + action.argument, 1.0)
+        return DirectorDecision(performance_reply(neutral.text, action),
                                 origin, action.command + ':' + action.argument, 1.0)
+    if not contextual:
+        from .social_smile import social_reply
+        reply = social_reply(neutral, question, messages)
+        return DirectorDecision(reply, 'social-smile' if reply.segments else 'speech-first', 'EXPRESSION:neutral', 1.0)
     try:
-        label, confidence, accepted = predict_style(question)
+        from .contextual_director import contextual_action
+        label, confidence, accepted = contextual_action(question, neutral.text, messages)
         if not accepted:
             return DirectorDecision(neutral, 'uncertain', label, confidence)
         kind, identifier = label.split(':', 1)
         action, invalid = safe_avatar_action(kind, identifier)
         if invalid:
             raise ValueError('Unavailable Aubar action')
-        speed, energy, pause = ONYX_PROFILES.get(identifier, (1.0, 1.0, 0))
-        segment = PerformanceSegment(neutral.text, action, 'Aubar Director local', speed, energy, pause)
-        return DirectorDecision(AvatarReply(neutral.text, action, False, (segment,)),
-                                'local-classifier-pilot', label, confidence)
+        return DirectorDecision(performance_reply(neutral.text, action, contextual=True),
+                                'local-context-pilot', label, confidence)
     except (OSError, ValueError, KeyError, TypeError, ImportError):
         return DirectorDecision(neutral, 'model-unavailable', 'EXPRESSION:neutral', 0.0)
 
@@ -198,4 +245,6 @@ def direct_reply(text, question):
 class AubarDirector:
     """Entry point owned by Aubar; local visual direction cannot dispatch functions."""
     def direct(self, text, request):
-        return direct_reply(text, request.question).reply
+        # Contextual acting stays available to the audit while desktop
+        # conversation is being polished with neutral speech first.
+        return direct_reply(text, request.question, request.messages, contextual=False).reply

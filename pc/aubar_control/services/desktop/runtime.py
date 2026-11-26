@@ -4,6 +4,7 @@ The UI calls tick() on its thread; workers only return values through Futures.
 Serial operations share one worker. Revisions discard canceled/obsolete replies.
 """
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from threading import Event
 from queue import Empty
 import time
@@ -13,7 +14,9 @@ from ...device.session import DeviceSession, available_ports
 from ...device.protocol import DeviceError
 from ...integrations.local_commands import match_local_commands, run_local_commands
 from ...integrations.whatsapp import InboxPoller
-from ...models.avatar.ai_avatar import normalize_reply
+from ...models.avatar.ai_avatar import normalize_reply, PerformanceSegment
+from ...models.avatar.catalog import requires_front_speech
+from ...models.avatar.speech_policy import speech_action, speech_emotion, is_spoken_reaction, playback_action
 from ..assistant.conversation import Conversation
 from ..assistant.groq_client import GroqService, GroqError
 from ..audio.audio import MicrophoneCapture, AudioError, available_inputs
@@ -25,8 +28,13 @@ from ..speech.speech import SpeechEngine, SpeechError
 
 
 class DesktopRuntime:
+    pending_speech = None
+    GESTURE_SECONDS = 1.05
+    CENTER_SECONDS = .25
+
     def __init__(self, *, session=None, ai=None, speech=None, recognizer=None,
-                 capture=None, automatic=None, inbox=None, config_loader=load_groq_config):
+                   capture=None, automatic=None, inbox=None, config_loader=load_groq_config,
+                   speech_visual_available=None):
         self.session = session or DeviceSession()
         self.ai = ai or GroqService()
         self.speech = speech or SpeechEngine()
@@ -35,6 +43,7 @@ class DesktopRuntime:
         self.automatic = automatic or AutomaticCapture(self.capture.backend)
         self.inbox = inbox or InboxPoller()
         self.config_loader = config_loader
+        self.speech_visual_available = speech_visual_available or (lambda emotion: False)
         self.conversation = Conversation()
         self.jobs = {}
         self.serial = ThreadPoolExecutor(max_workers=1, thread_name_prefix='aubar-device')
@@ -56,7 +65,9 @@ class DesktopRuntime:
         self.last_speaking = False
         self.last_lease = 0.0
         self.pending_visual = None
+        self.pending_speech = None
         self.performance_key = None
+        self.social_smile = False
         self.youtube_cancel = Event()
         self.last_youtube_query = ''
         self.config = None
@@ -64,7 +75,7 @@ class DesktopRuntime:
 
     @property
     def busy(self):
-        return any(k in self.jobs for k in ('reply', 'local_commands', 'transcribe', 'record_start', 'record_finish')) or self.recording
+        return self.pending_speech is not None or any(k in self.jobs for k in ('reply', 'local_commands', 'transcribe', 'record_start', 'record_finish')) or self.recording
 
     @property
     def connected(self):
@@ -142,7 +153,7 @@ class DesktopRuntime:
         self.jobs['reply'] = (future, self.revision, request)
         self.last_youtube_query = ''
         self.emit('user', text)
-        self.select(VoiceAction('ANIMATION', 'thinking', 'Pensar'))
+        self.select(VoiceAction('EXPRESSION', 'neutral', 'Neutral'))
         self.emit('status', 'Preparando respuesta…')
         return True
 
@@ -150,18 +161,65 @@ class DesktopRuntime:
         reply = reply or self.last_reply
         if not reply:
             return
-        try:
+        self.pending_speech = None
+        if is_spoken_reaction(reply.action):
+            self._start_speech(reply)
+            return
+        emotion = speech_emotion(reply.action)
+        missing_emotion = emotion != 'neutral' and not self.speech_visual_available(emotion)
+        if requires_front_speech(reply.action) or missing_emotion:
             self.select(reply.action)
+            # The complete surprise clip takes 32 frames at 24 fps. Let the
+            # reaction resolve, rather than holding its last open-mouth still.
+            duration = 1.55 if reply.action.argument in ('sorprendido', 'surprised-left', 'surprised') else self.GESTURE_SECONDS
+            self.pending_speech = (time.monotonic()+duration, reply, 'gesture')
+            self.emit('status', 'Haciendo el gesto…')
+            return
+        self._start_speech(reply)
+
+    def _start_speech(self, reply):
+        try:
+            self.performance_key = None
+            self.social_smile = bool(reply.segments and reply.segments[0].delivery == 'social-smile'
+                                     and reply.action.argument == 'neutral')
+            action = (VoiceAction('EXPRESSION', 'neutral', 'Neutral')
+                      if is_spoken_reaction(reply.action) else speech_action(reply.action))
+            segments = tuple(replace(segment, action=playback_action(segment.action))
+                             for segment in reply.segments)
+            if not segments and is_spoken_reaction(reply.action):
+                segments = (PerformanceSegment(reply.text, reply.action, 'Sorpresa breve'),)
+            self.select(action)
+            self.emit('social_smile', self.social_smile)
             self.jobs['speech'] = (self.speech.speak(reply.text, volume=self.volume,
-                performance=reply.segments or None), self.revision, None)
-            self.emit('status', 'Preparando la voz…')
+                performance=segments or None), self.revision, reply)
+            missing = (speech_emotion(action) != 'neutral' and
+                       not self.speech_visual_available(speech_emotion(action)))
+            self.emit('status', 'Preparando la voz… Falta el video de habla para esta emoción.'
+                      if missing else 'Preparando la voz…')
         except (SpeechError, ValueError) as error:
             self.emit('error', str(error))
 
+    def _advance_speech(self):
+        if self.pending_speech is None:
+            return
+        deadline, reply, stage = self.pending_speech
+        if time.monotonic() < deadline:
+            return
+        if stage == 'gesture':
+            self.select(VoiceAction('EXPRESSION', 'neutral', 'Neutral'))
+            self.pending_speech = (time.monotonic()+self.CENTER_SECONDS, reply, 'center')
+        else:
+            self.pending_speech = None
+            self._start_speech(reply)
+
     def stop_voice(self):
+        self.pending_speech = None
         self.speech.stop()
+        self.emit('social_smile', False)
+        self.emit('speech_frame', None)
         self.emit('speaking', False)
         self.performance_key = None
+        self.social_smile = False
 
     def cancel(self):
         self.revision += 1
@@ -238,7 +296,7 @@ class DesktopRuntime:
                 if self.voice:
                     self.speak(reply)
                 else:
-                    self.emit('status', 'Respuesta lista · Aubar Director local')
+                    self.emit('status', 'Respuesta lista')
         elif kind == 'local_commands':
             result, self.last_youtube_query = result
             message, confirmation = result
@@ -268,6 +326,9 @@ class DesktopRuntime:
         elif kind in ('ports', 'inputs'):
             self.emit(kind, result)
         elif kind == 'speech':
+            self.emit('speaking', False)
+            if context is not None:
+                self.select(VoiceAction('EXPRESSION', 'neutral', 'Neutral'))
             self.emit('status', 'Listo para conversar')
 
     def tick(self):
@@ -302,7 +363,15 @@ class DesktopRuntime:
         if self.recording and 'record_start' not in self.jobs and 'record_finish' not in self.jobs:
             if self.finish_requested or self.capture.limit_reached:
                 self._job('record_finish', self.audio, self.capture.finish)
-        talking = bool(self.speech.articulating)
+        self._advance_speech()
+        frame = self.speech.speech_frame
+        # Keep the portrait on the audio clock through pauses, instead of
+        # restarting the native clip at each sentence or silent interval.
+        if type(frame) is int and 0 <= frame < 180:
+            self.emit('speech_frame', frame)
+            talking = bool(self.speech.playing)
+        else:
+            talking = bool(self.speech.articulating)
         self.emit('speaking', talking)
         if talking:
             self.spoken_at = time.monotonic()
@@ -311,7 +380,8 @@ class DesktopRuntime:
             key = (segment['index'], segment['avatar_type'], segment['avatar_id'])
             if key != self.performance_key:
                 self.performance_key = key
-                self.select(VoiceAction('ANIMATION' if segment['avatar_type'] == 'animation' else 'EXPRESSION', segment['avatar_id'], segment['delivery']))
+                action = VoiceAction('ANIMATION' if segment['avatar_type'] == 'animation' else 'EXPRESSION', segment['avatar_id'], segment['delivery'])
+                self.select(playback_action(action))
         if self.auto_ready:
             if self.busy or self.speech.busy or time.monotonic()-self.spoken_at < .5:
                 self.automatic.pause()
@@ -335,7 +405,8 @@ class DesktopRuntime:
                 self._job('visual', self.serial, lambda: self.session.apply_action(action))
             elif talking != self.last_speaking or talking and time.monotonic()-self.last_lease > .7:
                 self.last_speaking, self.last_lease = talking, time.monotonic()
-                self._job('lease', self.serial, lambda: self.session.set_speaking(talking))
+                smile = self.social_smile
+                self._job('lease', self.serial, lambda: self.session.set_speaking(talking, smile=smile))
         notices = self.inbox.tick()
         if notices:
             status, events, missed = notices

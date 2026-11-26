@@ -2,8 +2,8 @@
 
 No generated replacement artwork, downloads or Qt dependency. Geometry, palette,
 frame offsets, catalog routes and speech faces are read from the firmware files.
-Frame timing/compositing mirrors portrait_player.h for desktop visual review;
-this is not a hardware/display timing emulator.
+Full-face emotional clips have priority. Without one, compatible expressions use
+the historical firmware mouth composition; unsupported emotions retain their pose.
 """
 from collections import OrderedDict
 from pathlib import Path
@@ -15,6 +15,9 @@ import numpy as np
 
 from ...paths import PROJECT_ROOT
 from .catalog import CATALOG
+from .speech_clips import SpeechClips
+from .speech_policy import speech_emotion, is_spoken_reaction
+from .speech_motion import REST_FRAME, CLOSED
 
 
 class PortraitBank:
@@ -128,17 +131,55 @@ def mix565(source, target, weight):
 
 
 class PortraitPlayer:
-    def __init__(self, bank=None, clock=time.monotonic):
+    # Historical rigs from portrait_speech_face.h. Curiosity keeps its original
+    # animated pose, which has no mouth rig; diagnostics must expose that limit.
+    EMOTIONAL_SCENES = {
+        'angry': 'Angry', 'sad': 'Sad', 'suspicious': 'Suspicious',
+        'shy': 'Shy', 'proud': 'Proud', 'playful': 'Playful',
+        'bored': 'Bored', 'happy': 'Joyful', 'curious': 'UpVideo',
+    }
+
+    def __init__(self, bank=None, clock=time.monotonic, speech_clips=None, legacy_speech=True):
         self.bank = bank or PortraitBank()
         self.clock = clock
-        self.scene = 'IdleVideo'
+        self.scene = 'Front'
         self.started = clock()
         self.speech_started = self.started
         self.speaking = False
+        self.speech_emotion = 'neutral'
+        self.speech_clips = speech_clips or SpeechClips(self.bank.width, self.bank.height)
+        self.speech_fallback = False
+        self.legacy_speech = legacy_speech
+        self.speech_mode = 'idle'
         self.previous = None
         self.pixels = None
         self.signature = None
         self.frame_id = 0
+        self.held_face = self.bank.constants['PORTRAIT_SPEECH'] + REST_FRAME
+        self.reaction_started = None
+        self.speech_frame = None
+        self.social_smile = False
+        self.clip_active = False
+        self.clip_started = self.started
+
+    def set_social_smile(self, enabled):
+        self.social_smile = bool(enabled)
+
+    def set_speech_frame(self, frame):
+        if frame is not None and (type(frame) is not int or not 0 <= frame < self.bank.constants['PORTRAIT_SPEECH_COUNT']):
+            raise ValueError('Cuadro de habla fuera de rango.')
+        self.speech_frame = frame
+        if frame is None:
+            self.held_face = None
+
+    def can_speak_emotion(self, emotion):
+        return (self.speech_clips.get(emotion) is not None or
+                self.legacy_speech and emotion in self.EMOTIONAL_SCENES)
+
+    def _speech_scene(self, emotion):
+        if self.legacy_speech and self.speech_clips.get(emotion) is None:
+            return self.EMOTIONAL_SCENES.get(emotion, 'Front')
+        return 'Front'
 
     def select(self, action):
         if action.command == 'EXPRESSION':
@@ -153,7 +194,21 @@ class PortraitPlayer:
             return
         if action.look:
             scene = {'izquierda': 'Left', 'derecha': 'Right', 'centro': 'Front'}[action.look]
+        reaction = is_spoken_reaction(action)
+        emotion = 'neutral' if reaction else speech_emotion(action)
+        if (not self.speaking and self.held_face is not None and self.scene == scene == 'Front'
+                and emotion == 'neutral' and not reaction):
+            return
+        self.reaction_started = self.clock() if reaction else None
+        if self.speaking:
+            scene = 'Surprised' if reaction else self._speech_scene(emotion)
+            if self.scene == scene and self.speech_emotion == emotion:
+                return
+        self.speech_emotion = emotion
+        self.clip_started = self.clock()
+        self.held_face = None
         self.scene = scene
+        self.clip_active = self.speaking and self.speech_clips.get(emotion) is not None
         self._transition()
 
     def _transition(self):
@@ -166,38 +221,82 @@ class PortraitPlayer:
         if value != self.speaking:
             self.speaking = value
             if value:
+                self.held_face = None
+                self.scene = 'Surprised' if self.reaction_started is not None else self._speech_scene(self.speech_emotion)
                 self.speech_started = self.clock()
+                self.clip_started = self.speech_started
+            elif self.legacy_speech and self.speech_emotion != 'neutral':
+                face = self.bank.faces.get(self.scene)
+                self.held_face = face[0] if face else None
+            elif self.speech_frame is not None and self.speech_emotion == 'neutral':
+                self.held_face = self.bank.constants['PORTRAIT_SPEECH'] + self.speech_frame
+            self.clip_active = self.speaking and self.speech_clips.get(self.speech_emotion) is not None
             self._transition()
 
     def render(self):
         now, bank = self.clock(), self.bank
         elapsed = now-self.started
-        face = bank.faces.get(self.scene) if self.speaking else None
-        track = self.speaking and (face or self.scene in ('Front', 'IdleVideo', 'ListeningVideo', 'SearchVideo'))
-        if track:
-            span = bank.constants['PORTRAIT_SPEECH_COUNT']-1
-            phase = int((now-self.speech_started)*24) % (span*2)
-            frame = bank.constants['PORTRAIT_SPEECH']+(phase if phase <= span else span*2-phase)
+        reaction = self.speaking and self.reaction_started is not None and now-self.reaction_started < 1.35
+        if self.speaking and self.reaction_started is not None and not reaction:
+            self.reaction_started = None
+            self.scene = 'Front'
+            self._transition()
+            elapsed = 0.
+        clip_name = ('social-smile' if self.social_smile and self.speech_emotion == 'neutral'
+                     and now-self.speech_started < 1.65 else self.speech_emotion)
+        clip = self.speech_clips.frame(clip_name, now-self.clip_started) if self.speaking and not reaction else None
+        # The angry source resolves once. Continuing the reply uses the normal
+        # talking track rather than wrapping or dropping back to a mouth patch.
+        resolved = (self.speaking and self.speech_emotion == 'angry'
+                    and self.speech_clips.get('angry') is not None and clip is None)
+        effective_emotion = 'neutral' if resolved else self.speech_emotion
+        if clip is not None and self.speech_frame in CLOSED and clip_name == 'social-smile':
+            clip = self.speech_clips.frame(clip_name, 0.)
+        active = clip is not None
+        if active != self.clip_active:
+            self.clip_active = active
+            self._transition()
+            elapsed = 0.
+        face = (bank.faces.get(self.scene) if self.speaking and self.legacy_speech
+                and effective_emotion != 'neutral' and clip is None else None)
+        pose = (self.speaking and self.legacy_speech and effective_emotion != 'neutral'
+                and clip is None and face is None and self.scene != 'Front')
+        self.speech_mode = ('reaction' if reaction else 'clip' if clip is not None else 'composite' if face else
+                            'pose' if pose else 'neutral' if self.speaking else 'idle')
+        self.speech_fallback = self.speech_mode == 'neutral' and effective_emotion != 'neutral'
+        if reaction:
+            frame = bank.frame('Surprised', now-self.reaction_started)
+        elif clip is not None:
+            frame, target = clip
+        elif self.speaking and not pose:
+            count = bank.constants['PORTRAIT_SPEECH_COUNT']
+            phase = (self.speech_frame if self.speech_frame is not None and effective_emotion == 'neutral'
+                     else (REST_FRAME + int((now-self.speech_started)*24)) % count)
+            frame = bank.constants['PORTRAIT_SPEECH']+phase
         else:
-            frame = bank.frame(self.scene, elapsed)
+            frame = self.held_face if self.held_face is not None else bank.frame(self.scene, elapsed)
         blend = min(256, int(max(0, elapsed)*256/.220)) if self.previous is not None else 256
-        signature = (self.scene, frame, face, blend)
+        signature = (self.scene, self.speech_emotion, self.speech_mode, frame, blend)
         if signature == self.signature:
             return None
-        palette = bank.arrays['PALETTE']
-        indices = bank.decode(frame)
-        target = palette[bank.decode(face[0]) if face else indices].copy()
-        if face:
-            _, x, y = face
-            yy, xx = np.mgrid[-10:11, -15:16]
-            edge = np.minimum(16-np.abs(xx), 11-np.abs(yy))
-            weight = np.minimum(256, edge*64).astype(np.uint32)
-            target[y-10:y+11, x-15:x+16] = mix565(target[y-10:y+11, x-15:x+16], palette[indices[132:153, 75:106]], weight)
+        if clip is None:
+            palette = bank.arrays['PALETTE']
+            indices = bank.decode(frame)
+            target = palette[bank.decode(face[0]) if face else indices].copy()
+            if face:
+                # Preserve the firmware's approved anchoring and 4-pixel feather.
+                _, x, y = face
+                yy, xx = np.mgrid[-10:11, -15:16]
+                edge = np.minimum(16-np.abs(xx), 11-np.abs(yy))
+                weight = np.minimum(256, edge*64).astype(np.uint32)
+                target[y-10:y+11, x-15:x+16] = mix565(
+                    target[y-10:y+11, x-15:x+16], palette[indices[132:153, 75:106]], weight)
         self.pixels = mix565(self.previous, target, blend) if blend != 256 else target
         rgba = np.empty((bank.height, bank.width, 4), dtype=np.uint8)
         rgba[..., 0] = ((self.pixels >> 11)*255//31)
         rgba[..., 1] = (((self.pixels >> 5)&63)*255//63)
         rgba[..., 2] = ((self.pixels&31)*255//31)
-        rgba[..., 3] = np.where(self.pixels == bank.constants['PORTRAIT_BACKGROUND'], 0, 255)
+        rgba[..., 3] = (255 if bank.constants.get('PORTRAIT_OPAQUE', 0) else
+                        np.where(self.pixels == bank.constants['PORTRAIT_BACKGROUND'], 0, 255))
         self.signature, self.frame_id = signature, frame
         return rgba.tobytes()

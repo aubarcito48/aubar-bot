@@ -12,6 +12,8 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[4]))
 from pc.aubar_control.services.speech.tts_assets import ASSETS, MODEL_DIR, VOICE
 from pc.aubar_control.services.speech.speech_pronunciation import pronunciation_language, speech_speed
 from pc.aubar_control.models.avatar.ai_avatar import parse_segments
+from pc.aubar_control.models.avatar.speech_motion import speech_motion
+from pc.aubar_control.services.speech.spoken_text import spoken_text
 
 
 def execute(request):
@@ -32,6 +34,13 @@ def execute(request):
         segments=parse_segments(request['segments'],text) if 'segments' in request else ()
     except (ValueError,TypeError):
         return {'ok':False,'code':'INVALID_REQUEST'}
+    # Validate the original plan first so its text still matches the reply.
+    # Only synthesis receives cleaned prose; the chat and acting stay intact.
+    text=spoken_text(text)
+    spoken_segments=[(segment,spoken_text(segment.text)) for segment in segments]
+    spoken_segments=[(segment,fragment) for segment,fragment in spoken_segments if fragment]
+    if not text or (segments and not spoken_segments):
+        return {'ok':False,'code':'INVALID_REQUEST'}
     try:
         from kokoro_onnx import Kokoro
         import sounddevice as sd
@@ -44,9 +53,9 @@ def execute(request):
         if segments:
             import numpy as np
             parts=[];offset=0
-            for segment in segments:
-                samples,sample_rate=engine.create(segment.text,voice=VOICE['id'],
-                    speed=max(.5,min(2.0,speech_speed(rate)*segment.speed)),lang=pronunciation_language(segment.text))
+            for segment,fragment in spoken_segments:
+                samples,sample_rate=engine.create(fragment,voice=VOICE['id'],
+                    speed=max(.5,min(2.0,speech_speed(rate)*segment.speed)),lang=pronunciation_language(fragment))
                 spoken=len(samples)/sample_rate
                 pause=segment.pause_ms/1000
                 parts.append(np.clip(samples*segment.energy,-.98,.98))
@@ -59,13 +68,21 @@ def execute(request):
         else:
             samples,sample_rate=engine.create(text,voice=VOICE['id'],
                 speed=speech_speed(rate),lang=pronunciation_language(text))
+        import numpy as np
+        # Give the final closure a short, audible-silence tail rather than
+        # cutting to another pose as soon as the last sound ends.
+        samples = np.concatenate((samples, np.zeros(round(sample_rate*.12), dtype=np.float32)))
+        smile = bool(segments and segments[0].delivery == 'social-smile'
+                     and segments[0].action.argument == 'neutral')
+        motion = speech_motion(samples, sample_rate, smile=smile)
         try:
             sd.play(samples*(volume/100),sample_rate)
             marker = request.get('playback_state')
             if marker:
                 started = time.monotonic()
                 Path(marker).write_text(json.dumps({'start': started,
-                    'end': started + len(samples)/sample_rate,'timeline':timeline}), encoding='utf-8')
+                    'end': started + len(samples)/sample_rate,'timeline':timeline,
+                    'motion': motion}), encoding='utf-8')
             sd.wait()
         finally:
             sd.stop()

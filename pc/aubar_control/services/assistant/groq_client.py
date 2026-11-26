@@ -6,7 +6,7 @@ import json
 import socket
 from threading import Event,Lock
 import time
-from .conversation import ConversationRequest, Message, SYSTEM_PROMPT
+from .conversation import ConversationRequest, Message, SYSTEM_PROMPT, REQUEST_INTERPRETATION, CONVERSATION_STYLE
 from ...models.avatar.ai_avatar import AvatarReply,normalize_reply
 from .groq_efficiency import GroqEfficiency
 from ...integrations.portfolio import ConnectedSources,SourcesCancelled,SOURCE_POLICY,unavailable_reply
@@ -123,14 +123,11 @@ class GroqClient:
                     'You are Aubar, a friendly desktop assistant. Reply in natural Argentine Spanish with voseo '
                     'unless the user requests English. Answer the latest user request using the conversation context. '
                     'Return only the words to be spoken, without JSON, stage directions or descriptions of your acting. '
-                    'If the user asks you to say a phrase in a particular emotional style, say the complete requested '
-                    'phrase itself. Do not echo the instruction or the name of the emotional style. '
-                    'This applies even to informal messages without quotation marks. '
-                    'The requested phrase can contain multiple sentences: do not stop copying it at its first exclamation mark or period. '
-                    'For example, "say sadly good morning! how are you?" asks you to say "Good morning! How are you?", '
-                    'not "sadly good morning" and not only "Good morning". '
-                    'For a mixed message containing a greeting and a request to say something, prioritize the requested phrase. '
-                    'Never replace the requested phrase with a stereotypical angry, happy or sad utterance. '
+                    'React to personal news in the spoken words before continuing: for an unexpected prize, '
+                    'a brief opening such as «¡Wow!» or «¡Qué buena sorpresa!», then a natural relevant question. '
+                    'Match the situation; do not use the same exclamation every time or force enthusiasm. '
+                    'Never add an exclamation to a phrase the user asked you to repeat. '
+                    + CONVERSATION_STYLE + REQUEST_INTERPRETATION +
                     'A previous assistant message is not evidence about the real world or the user. '
                     'If challenged about an unsupported claim you made, acknowledge and correct your mistake; '
                     'do not invent locations or explanations to justify it. Ask briefly if truly ambiguous. '
