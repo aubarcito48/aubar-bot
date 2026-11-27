@@ -8,7 +8,7 @@ from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
     QLabel, QPushButton, QToolButton, QComboBox, QCheckBox, QSlider, QTextBrowser,
     QPlainTextEdit, QMenu, QGraphicsView, QGraphicsScene, QGraphicsPixmapItem,
-    QGraphicsItem, QFrame, QScrollArea, QStackedWidget, QButtonGroup,
+    QFrame, QScrollArea, QStackedWidget, QButtonGroup,
 )
 
 from ...models.avatar.catalog import EXPRESSIONS, ANIMATIONS
@@ -40,10 +40,10 @@ class AvatarView(QGraphicsView):
         scene = QGraphicsScene(self)
         self.setScene(scene)
         self.item = QGraphicsPixmapItem()
-        self.item.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIsMovable, True)
         self.item.setTransformationMode(Qt.TransformationMode.SmoothTransformation)
         scene.addItem(self.item)
         self.setFrameShape(QFrame.Shape.NoFrame)
+        self.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
         self.setStyleSheet('background: transparent; border: none;')
         self.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -60,10 +60,10 @@ class AvatarView(QGraphicsView):
     def center_avatar(self):
         bounds = self.item.boundingRect()
         if bounds.width() and bounds.height():
-            scale = min(max(1, self.viewport().width()-16)/bounds.width(),
-                        max(1, self.viewport().height()-16)/bounds.height())
+            # Fill the width, even when this requires clipping the lower scene.
+            scale = max(1, self.viewport().width())/bounds.width()
             self.item.setScale(scale * self.zoom)
-        self.item.setPos(max(0, (self.viewport().width()-bounds.width()*self.item.scale())/2),
+        self.item.setPos((self.viewport().width()-bounds.width()*self.item.scale())/2,
                          max(0, (self.viewport().height()-bounds.height()*self.item.scale())/2))
 
     def set_image(self, image):
@@ -73,7 +73,7 @@ class AvatarView(QGraphicsView):
             self._centered = True
 
     def set_zoom(self, value):
-        self.zoom = value / 100
+        self.zoom = max(100, value) / 100
         self.center_avatar()
 
 
@@ -373,11 +373,11 @@ class AubarWindow(QMainWindow):
         layout.addWidget(self.expressions)
         layout.addWidget(self.button('Mostrar gesto', self.select_expression))
         self.zoom = QSlider(Qt.Orientation.Horizontal)
-        self.zoom.setRange(60, 100)
+        self.zoom.setRange(100, 160)
         self.zoom.setValue(100)
         self.zoom.setAccessibleName('Tamaño del avatar')
         self.zoom.valueChanged.connect(self.avatar.set_zoom)
-        layout.addWidget(self.label('Tamaño del retrato · 60–100 % del espacio disponible'))
+        layout.addWidget(self.label('Zoom del retrato · 100–160 % del ancho, sin franjas laterales'))
         layout.addWidget(self.zoom)
         layout.addStretch()
         layout.addWidget(self.button('Centrar avatar', self.reset_layout))

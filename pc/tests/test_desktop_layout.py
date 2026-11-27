@@ -105,7 +105,7 @@ class DesktopLayoutTests(unittest.TestCase):
         self.assertEqual(self.window.summary_labels['ESP32'].text(), 'Conectado · COM3')
         self.assertIsNone(self.window.vision_dialog)
 
-    def test_avatar_fits_preserving_original_image_at_small_window_size(self):
+    def test_avatar_fills_width_without_distorting_original_image(self):
         self.window.resize(820, 650)
         self.window.show()
         self.app.processEvents()
@@ -114,10 +114,18 @@ class DesktopLayoutTests(unittest.TestCase):
         avatar = self.window.avatar
         self.assertEqual(avatar.item.pixmap().size(), image.size())
         bounds = avatar.item.sceneBoundingRect()
-        self.assertLessEqual(bounds.width(), avatar.viewport().width())
-        self.assertLessEqual(bounds.height(), avatar.viewport().height())
+        self.assertAlmostEqual(bounds.width(), avatar.viewport().width(), delta=1)
         # Qt expands the painted bounds by half a pixel for smooth sampling.
         self.assertAlmostEqual(bounds.width()/bounds.height(), 172/320, delta=.003)
+        self.window.home_content.setSizes([440, 300])
+        self.app.processEvents()
+        bounds = avatar.item.sceneBoundingRect()
+        self.assertAlmostEqual(bounds.left(), 0, delta=1)
+        self.assertAlmostEqual(bounds.right(), avatar.viewport().width(), delta=1)
+        self.assertGreater(bounds.height(), avatar.viewport().height())
+        self.assertAlmostEqual(bounds.top(), 0, delta=1)
+        avatar.set_zoom(60)
+        self.assertGreaterEqual(avatar.item.sceneBoundingRect().width(), avatar.viewport().width()-1)
 
     def test_enter_sends_and_shift_enter_keeps_multiline_draft(self):
         self.window.navigate('Conversación')

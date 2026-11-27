@@ -29,13 +29,14 @@ La conversación y el borrador se conservan al navegar. El historial continúa
 siendo temporal: cerrar la aplicación no lo guarda. Las páginas de configuración
 se desplazan verticalmente cuando no entra todo su contenido.
 
-El retrato se ajusta proporcionalmente al espacio disponible, conserva la escena
-original y permite reducir su tamaño al 60–100 %. La zona del personaje usa el
+El retrato ocupa el 100 % del ancho disponible y conserva sus proporciones. Si
+la imagen resulta más alta que la zona, se recorta su parte inferior en pantalla,
+conservando el archivo y la animación originales. Ajustes permite un zoom del
+100–160 % del ancho; no se reduce por debajo del ancho para evitar franjas.
+La zona del personaje usa el
 fondo general de la aplicación, sin una tarjeta blanca alrededor de la imagen.
-La imagen conserva sus proporciones: al dar mucho ancho a su zona puede quedar
-espacio del color general a los costados, sin estirar el personaje ni recortarlo.
-Se puede arrastrar y volver a
-centrar desde Ajustes. El modo mascota mantiene sus controles mediante clic derecho.
+La imagen permanece alineada para que arrastrarla no deje huecos laterales.
+El modo mascota mantiene sus controles mediante clic derecho.
 Al volver al escritorio se recuperan la sección y el borrador anteriores.
 
 ## Barras ajustables como en BrotaIMS
