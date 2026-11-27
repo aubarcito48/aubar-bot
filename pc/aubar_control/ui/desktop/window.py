@@ -177,6 +177,7 @@ class AubarWindow(QMainWindow):
         self.current_image = QImage()
         self.last_error = ''
         self.closed = False
+        self.vision_dialog = None
         self.setObjectName('aubarDesktop')
         self.setWindowTitle('Aubar · Tu asistente personal')
         self.resize(1280, 860)
@@ -282,7 +283,8 @@ class AubarWindow(QMainWindow):
         layout.addWidget(self.label('YouTube', True))
         layout.addWidget(self.button('Buscar un video', lambda: self.prompt('Buscá en YouTube ')))
         layout.addStretch()
-        layout.addWidget(self.label('Próximamente: correo y cámara. Sus conexiones todavía no están implementadas.'))
+        layout.addWidget(self.button('Cámara y personas registradas', self.open_vision))
+        layout.addWidget(self.label('Próximamente: correo.'))
 
     def _build_devices(self):
         self.devices_dock, body, layout = self.dock('Dispositivos y actuación', 'devicesDock', Qt.DockWidgetArea.RightDockWidgetArea)
@@ -395,6 +397,21 @@ class AubarWindow(QMainWindow):
         toolbar.addWidget(spacer)
         toolbar.addAction('Restaurar diseño', self.reset_layout)
         toolbar.addAction('Modo mascota', self.show_mascot)
+        toolbar.addAction('Cámara', self.open_vision)
+
+    def open_vision(self):
+        if self.vision_dialog is None:
+            from .vision import VisionDialog
+            self.vision_dialog = VisionDialog(self)
+            self.vision_dialog.alertRaised.connect(self.camera_alert)
+        self.vision_dialog.show()
+        self.vision_dialog.raise_()
+
+    def camera_alert(self, message):
+        self.append('Cámara', message)
+        self.statusBar().showMessage(message, 10000)
+        if hasattr(self.runtime, 'camera_alert'):
+            self.runtime.camera_alert()
 
     def _restore_layout(self):
         geometry = self.settings.value('geometry')
@@ -590,6 +607,8 @@ class AubarWindow(QMainWindow):
         if not self.closed:
             self.closed = True
             self.timer.stop()
+            if self.vision_dialog is not None:
+                self.vision_dialog.shutdown()
             self.settings.setValue('geometry', self.saveGeometry())
             self.settings.setValue('layout', self.saveState())
             self.mascot.hide()

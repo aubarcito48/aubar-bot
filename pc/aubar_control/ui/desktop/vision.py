@@ -1,0 +1,174 @@
+"""Opt-in camera panel. No image capture or biometric enrollment on construction."""
+from concurrent.futures import ThreadPoolExecutor
+from queue import Empty
+import time
+
+from PySide6.QtCore import Qt, QTimer, Signal
+from PySide6.QtGui import QImage, QPixmap
+from PySide6.QtWidgets import (
+    QApplication, QDialog, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
+    QSpinBox, QDoubleSpinBox, QCheckBox, QLineEdit, QListWidget, QFileDialog,
+)
+
+
+class VisionDialog(QDialog):
+    alertRaised = Signal(str)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle('Aubar · Cámara y personas registradas')
+        self.resize(760, 840)
+        self.monitor = None
+        self.task = None
+        self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix='aubar-enrollment')
+        self.shutting_down = False
+        layout = QVBoxLayout(self)
+        intro = QLabel('Comparación facial local de prueba. No confirma identidad ni peligro.\n'
+                       'Sin rostro visible no puede identificar personas. No detecta incendios ni violencia.')
+        intro.setWordWrap(True); layout.addWidget(intro)
+        row = QHBoxLayout()
+        row.addWidget(QLabel('Índice de cámara'))
+        self.camera_index = QSpinBox(); self.camera_index.setRange(0,9)
+        self.camera_index.setAccessibleName('Índice de cámara'); row.addWidget(self.camera_index)
+        row.addWidget(QLabel('Umbral de coincidencia'))
+        self.threshold = QDoubleSpinBox(); self.threshold.setRange(.35,.85); self.threshold.setSingleStep(.01); self.threshold.setValue(.45)
+        self.threshold.setAccessibleName('Umbral de coincidencia facial')
+        self.threshold.setToolTip('Similitud coseno, no porcentaje de confianza. Más alto exige mayor similitud.')
+        row.addWidget(self.threshold)
+        self.start_button = QPushButton('Iniciar cámara'); self.start_button.clicked.connect(self.start_camera); row.addWidget(self.start_button)
+        self.stop_button = QPushButton('Detener cámara'); self.stop_button.clicked.connect(self.stop_camera); self.stop_button.setEnabled(False); row.addWidget(self.stop_button)
+        layout.addLayout(row)
+        self.armed = QCheckBox('Activar avisos: pantalla, sonido y LED rojo si el ESP32 es compatible')
+        self.armed.setEnabled(False); self.armed.toggled.connect(self.set_armed); layout.addWidget(self.armed)
+        self.preview = QLabel('Cámara apagada'); self.preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.preview.setMinimumSize(320,240); self.preview.setMaximumHeight(360)
+        self.preview.setStyleSheet('background:#080d16; border:1px solid #425b73;')
+        layout.addWidget(self.preview, 1)
+        self.status = QLabel('La cámara se enciende sólo al pulsar Iniciar.'); self.status.setWordWrap(True); layout.addWidget(self.status)
+        layout.addWidget(QLabel('Personas registradas · fotos autorizadas, con un solo rostro por imagen'))
+        self.people = QListWidget(); self.people.setMaximumHeight(100); self.people.setAccessibleName('Personas registradas'); layout.addWidget(self.people)
+        row = QHBoxLayout()
+        self.name = QLineEdit(); self.name.setPlaceholderText('Nombre de la persona'); self.name.setAccessibleName('Nombre para registrar'); row.addWidget(self.name)
+        self.add_button = QPushButton('Agregar fotos'); self.add_button.clicked.connect(self.enroll); row.addWidget(self.add_button)
+        self.remove_button = QPushButton('Eliminar registro'); self.remove_button.clicked.connect(self.remove); row.addWidget(self.remove_button)
+        layout.addLayout(row)
+        privacy = QLabel('Los nombres y descriptores se guardan en data/vision/people.json, sin cifrado. '
+                         'Las fotos originales no se copian. No se graba video ni se envían imágenes a internet.')
+        privacy.setWordWrap(True); layout.addWidget(privacy)
+        self.history = QListWidget(); self.history.setMaximumHeight(110); self.history.setAccessibleName('Avisos de cámara'); layout.addWidget(self.history)
+        self.timer = QTimer(self); self.timer.setInterval(100); self.timer.timeout.connect(self.poll); self.timer.start()
+        self.refresh_people()
+
+    def refresh_people(self):
+        self.people.clear()
+        try:
+            from ...services.vision.recognition import Registry
+            for person in Registry().people:
+                self.people.addItem(person['name'] + f" · {len(person['samples'])} foto(s)")
+                self.people.item(self.people.count()-1).setData(Qt.ItemDataRole.UserRole, person['id'])
+        except (ImportError, ValueError, OSError):
+            self.status.setText('No se pudo leer el registro. Revisá la instalación y data/vision/people.json antes de iniciar.')
+
+    def editing(self, enabled):
+        for widget in (self.name, self.add_button, self.remove_button, self.camera_index, self.threshold, self.start_button):
+            widget.setEnabled(enabled)
+
+    def start_camera(self):
+        from ...services.vision.camera import CameraMonitor
+        self.monitor = CameraMonitor(self.camera_index.value(), self.threshold.value())
+        self.editing(False); self.stop_button.setEnabled(True)
+        self.status.setText('Iniciando cámara y modelos…')
+        self.monitor.start()
+
+    def set_armed(self, enabled):
+        if self.monitor:
+            if enabled: self.monitor.armed.set()
+            else: self.monitor.armed.clear()
+
+    def stop_camera(self):
+        self.armed.setChecked(False); self.armed.setEnabled(False)
+        if self.monitor: self.monitor.stop()
+        self.stop_button.setEnabled(False)
+        self.status.setText('Deteniendo cámara…')
+
+    def enroll(self):
+        name = self.name.text().strip()
+        if not name:
+            self.status.setText('Escribí el nombre antes de elegir las fotos.'); return
+        files, _ = QFileDialog.getOpenFileNames(self, 'Fotos de una misma persona', '', 'Fotos (*.png *.jpg *.jpeg *.webp)')
+        if not files: return
+        if len(files) > 10:
+            self.status.setText('Elegí como máximo 10 fotos de la misma persona.'); return
+        self.editing(False); self.status.setText('Revisando fotos y preparando el registro…')
+        self.task = self.pool.submit(self._enroll, name, files)
+
+    @staticmethod
+    def _enroll(name, files):
+        from ...services.vision.recognition import Registry, FaceEngine
+        registry, engine = Registry(), FaceEngine()
+        vectors = []
+        for index, path in enumerate(files, 1):
+            try: vectors.append(engine.load_photo(path))
+            except Exception as error:
+                reason = str(error) if isinstance(error, ValueError) else 'No se pudo leer la imagen.'
+                raise ValueError(f'Foto {index}: {reason} No se guardó este lote.') from error
+        registry.add(name, vectors)
+        return 'Registro actualizado. Podés iniciar la cámara y comprobar la coincidencia.'
+
+    def remove(self):
+        selected = self.people.currentItem()
+        if not selected: return
+        try:
+            from ...services.vision.recognition import Registry
+            registry = Registry(); registry.remove(selected.data(Qt.ItemDataRole.UserRole))
+            self.refresh_people(); self.status.setText('Registro eliminado.')
+        except (ValueError, OSError): self.status.setText('No se pudo eliminar el registro.')
+
+    def poll(self):
+        if self.task and self.task.done():
+            try: self.status.setText(self.task.result())
+            except ImportError: self.status.setText('Instalá pc/requirements-vision.txt y prepará los modelos de visión.')
+            except (ValueError, OSError) as error: self.status.setText(str(error))
+            except Exception: self.status.setText('No se pudo completar el registro. Revisá las fotos y los modelos.')
+            self.task = None; self.editing(True); self.refresh_people()
+        if not self.monitor: return
+        while True:
+            try: kind, value = self.monitor.events.get_nowait()
+            except Empty: break
+            if kind == 'ready':
+                self.armed.setEnabled(value > 0)
+                self.status.setText('Cámara activa. Activá los avisos si querés vigilar.' if value else 'Registro vacío: agregá fotos con la cámara detenida. No se emitirán alertas.')
+            elif kind == 'error':
+                self.status.setText(value)
+                self.add_notice('Error: ' + value)
+            elif kind == 'alert' and self.armed.isChecked():
+                self.add_notice(value); QApplication.beep(); self.alertRaised.emit(value)
+            elif kind == 'stopped':
+                self.armed.setChecked(False); self.armed.setEnabled(False)
+                self.stop_button.setEnabled(False)
+        try:
+            rgb, faces = self.monitor.frames.get_nowait()
+            height,width,_ = rgb.shape
+            image = QImage(rgb.data, width, height, rgb.strides[0], QImage.Format.Format_RGB888).copy()
+            self.preview.setPixmap(QPixmap.fromImage(image).scaled(self.preview.size(), Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation))
+            if self.monitor.running:
+                self.status.setText(' · '.join(face.label for face in faces) if faces else 'No se detectan rostros visibles; esto no descarta presencia de personas.')
+        except Empty: pass
+        if not self.monitor.running:
+            self.monitor = None; self.preview.clear(); self.preview.setText('Cámara apagada')
+            self.editing(True)
+
+    def add_notice(self, text):
+        self.history.insertItem(0, time.strftime('%H:%M:%S') + ' · ' + text)
+        while self.history.count() > 20: self.history.takeItem(20)
+
+    def shutdown(self):
+        if self.shutting_down: return
+        self.shutting_down = True
+        self.stop_camera(); self.timer.stop()
+        self.pool.shutdown(wait=False, cancel_futures=True)
+
+    def closeEvent(self, event):
+        self.stop_camera()
+        # Keep polling a stopping worker; don't permit a second camera owner.
+        self.hide(); event.ignore()
