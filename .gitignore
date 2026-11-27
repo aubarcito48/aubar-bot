@@ -24,6 +24,7 @@ node_modules/
 /dist/
 /models/
 /tmp/
+/data/vision/
 
 # Credenciales locales. Las plantillas si se pueden versionar.
 .env
