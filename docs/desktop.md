@@ -30,12 +30,29 @@ siendo temporal: cerrar la aplicación no lo guarda. Las páginas de configuraci
 se desplazan verticalmente cuando no entra todo su contenido.
 
 El retrato se ajusta proporcionalmente al espacio disponible, conserva la escena
-original y permite reducir su tamaño al 60–100 %. Su tarjeta adapta el ancho al
-retrato para evitar franjas laterales grandes y dar el espacio restante al chat.
-En ventanas pequeñas se mantiene un ancho mínimo para los controles de voz.
+original y permite reducir su tamaño al 60–100 %. La zona del personaje usa el
+fondo general de la aplicación, sin una tarjeta blanca alrededor de la imagen.
+La imagen conserva sus proporciones: al dar mucho ancho a su zona puede quedar
+espacio del color general a los costados, sin estirar el personaje ni recortarlo.
 Se puede arrastrar y volver a
 centrar desde Ajustes. El modo mascota mantiene sus controles mediante clic derecho.
 Al volver al escritorio se recuperan la sección y el borrador anteriores.
+
+## Barras ajustables como en BrotaIMS
+
+Hay dos separadores verticales con una pequeña marca de agarre: entre el menú y
+el contenido, y entre Aubar y la conversación. Arrastralos para repartir el
+espacio; también reciben foco con Tab y aceptan flechas izquierda/derecha.
+La reproducción respeta el ancho elegido. Se guardan ambos repartos al cerrar,
+incluso si se cierra desde la sección Conversación.
+
+El menú admite 80–320 píxeles; al achicarlo se muestran solamente los iconos, con
+sus nombres disponibles como ayuda. **Plegar menú** alterna entre los iconos y el
+último ancho expandido. Enter o doble clic sobre su separador también alterna.
+En el separador de Aubar/chat, Enter o doble clic restaura el reparto inicial.
+
+Referencia consultada: `brota/brotaIms/src/app/layouts/panel-layout/` (arrastre,
+teclado, plegado y preferencia persistente), adaptada a separadores nativos Qt.
 
 ## Abrir la nueva versión
 

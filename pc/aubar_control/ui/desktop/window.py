@@ -18,6 +18,7 @@ from ...services.desktop.runtime import DesktopRuntime
 
 
 from .theme import STYLE, ASSETS, load_fonts, navigation_icon
+from .splitters import AdjustableSplitter
 
 
 
@@ -222,13 +223,17 @@ class AubarWindow(QMainWindow):
         shell.setSpacing(0)
         self.sidebar = QWidget()
         self.sidebar.setObjectName('sidebar')
-        self.sidebar.setFixedWidth(190)
+        self.sidebar.setMinimumWidth(80)
+        self.sidebar.setMaximumWidth(320)
         self.sidebar_layout = QVBoxLayout(self.sidebar)
         self.sidebar_layout.setContentsMargins(16, 20, 16, 16)
         self.sidebar_layout.setSpacing(8)
-        shell.addWidget(self.sidebar)
+        self.shell_splitter = AdjustableSplitter('Ajustar ancho del menú lateral')
+        self.shell_splitter.addWidget(self.sidebar)
+        shell.addWidget(self.shell_splitter)
         self.stack = QStackedWidget()
-        shell.addWidget(self.stack, 1)
+        self.shell_splitter.addWidget(self.stack)
+        self.shell_splitter.setStretchFactor(1, 1)
         self.pages = {}
         self.home = QWidget()
         self.home_layout = QVBoxLayout(self.home)
@@ -242,13 +247,15 @@ class AubarWindow(QMainWindow):
         self.state.setObjectName('state')
         self.home_layout.addWidget(self.state)
         self.avatar = AvatarView()
-        self.home_content = QHBoxLayout()
-        self.home_content.setSpacing(22)
+        self.home_content = AdjustableSplitter('Ajustar espacio entre Aubar y la conversación')
+        self.home_content.setStretchFactor(1, 1)
+        self.home_sizes = [280, 700]
         self.assistant_panel = QFrame()
-        self.assistant_panel.setObjectName('card')
+        self.assistant_panel.setObjectName('assistantPanel')
+        self.assistant_panel.setStyleSheet('QFrame#assistantPanel { background: transparent; border: 0; }')
         self.assistant_panel.setMinimumWidth(180)
         self.assistant_layout = QVBoxLayout(self.assistant_panel)
-        self.assistant_layout.setContentsMargins(14, 14, 14, 14)
+        self.assistant_layout.setContentsMargins(0, 0, 0, 0)
         self.assistant_layout.setSpacing(10)
         self.assistant_layout.addWidget(self.avatar, 1)
         self.avatar_hint = self.label('Aubar · Tu asistente personal')
@@ -261,7 +268,7 @@ class AubarWindow(QMainWindow):
         self.home_mic.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.assistant_layout.addWidget(self.home_mic)
         self.home_content.addWidget(self.assistant_panel)
-        self.home_layout.addLayout(self.home_content, 1)
+        self.home_layout.addWidget(self.home_content, 1)
         status_row = QHBoxLayout()
         status_row.setSpacing(12)
         self.summary_labels = {}
@@ -424,6 +431,8 @@ class AubarWindow(QMainWindow):
         self.append('Aubar', 'Hola, Nahuel. Podés escribirme o activar el micrófono. Mis conexiones se configuran desde el menú lateral.')
 
     def _build_navigation(self):
+        self.sidebar_toggle = self.button('‹ Plegar menú', self.toggle_sidebar)
+        self.sidebar_layout.addWidget(self.sidebar_toggle)
         logo = QLabel()
         pixmap = QPixmap(str(ASSETS / 'aubar-logo.webp'))
         # The source has generous transparent margins; crop to its visible artwork.
@@ -432,10 +441,13 @@ class AubarWindow(QMainWindow):
             Qt.TransformationMode.SmoothTransformation))
         logo.setAlignment(Qt.AlignmentFlag.AlignCenter)
         logo.setAccessibleName('Logo de Aubar')
+        self.brand_label = logo
+        self.brand_pixmap = pixmap
         self.setWindowIcon(QIcon(pixmap.copy(195, 170, 110, 90)))
         self.sidebar_layout.addWidget(logo)
         subtitle = self.label('Tu asistente personal')
         subtitle.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.brand_subtitle = subtitle
         self.sidebar_layout.addWidget(subtitle)
         self.sidebar_layout.addSpacing(20)
         self.navigation = QButtonGroup(self)
@@ -444,6 +456,8 @@ class AubarWindow(QMainWindow):
             button = self.button(key, self.open_vision if key == 'Cámara' else
                                  lambda checked=False, name=key: self.navigate(name))
             button.setObjectName('nav')
+            button.setAccessibleName(key)
+            button.setToolTip(key)
             button.setIcon(navigation_icon(key))
             button.setIconSize(QSize(22, 22))
             if key != 'Cámara':
@@ -456,23 +470,64 @@ class AubarWindow(QMainWindow):
         self.sidebar_layout.addWidget(self.sidebar_device)
         settings = self.button('Ajustes', lambda: self.navigate('Ajustes'))
         settings.setObjectName('nav')
+        settings.setAccessibleName('Ajustes')
+        settings.setToolTip('Ajustes')
         settings.setIcon(navigation_icon('Ajustes'))
         settings.setIconSize(QSize(22, 22))
         settings.setCheckable(True)
         self.navigation.addButton(settings)
         self.nav_buttons['Ajustes'] = settings
         self.sidebar_layout.addWidget(settings)
+        self.expanded_sidebar_width = 190
+        self.shell_splitter.splitterMoved.connect(self.sidebar_resized)
+        self.shell_splitter.reset_requested = self.toggle_sidebar
+        self.home_content.reset_requested = self.reset_panel_sizes
         self.navigate('Inicio')
 
     def navigate(self, name):
+        if name != 'Inicio' and self.home_content.count() == 2:
+            self.home_sizes = self.home_content.sizes()
         if name == 'Inicio':
-            self.home_content.addWidget(self.chat_panel, 3)
+            self.home_content.addWidget(self.chat_panel)
+            self.home_content.setSizes(self.home_sizes)
         elif name == 'Conversación':
             self.chat_page_layout.addWidget(self.chat_panel, 1)
         self.stack.setCurrentWidget(self.pages[name])
         self.nav_buttons[name].setChecked(True)
         if name == 'Conversación':
             self.composer.setFocus()
+
+    def sidebar_resized(self, *_):
+        width = self.shell_splitter.sizes()[0]
+        collapsed = width < 140
+        if not collapsed:
+            self.expanded_sidebar_width = width
+        for name, button in self.nav_buttons.items():
+            button.setText('' if collapsed else name)
+        self.brand_subtitle.setVisible(not collapsed)
+        self.sidebar_device.setVisible(not collapsed)
+        self.sidebar_toggle.setText('›' if collapsed else '‹ Plegar menú')
+        self.sidebar_toggle.setToolTip('Expandir menú' if collapsed else 'Plegar menú')
+        self.sidebar_layout.setContentsMargins(8 if collapsed else 16, 20, 8 if collapsed else 16, 16)
+        artwork = self.brand_pixmap.copy(195, 170, 110, 90) if collapsed else self.brand_pixmap.copy(95, 170, 315, 160)
+        self.brand_label.setPixmap(artwork.scaled(48 if collapsed else 145, 80,
+                                  Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation))
+
+    def toggle_sidebar(self):
+        collapsed = self.shell_splitter.sizes()[0] < 140
+        width = self.expanded_sidebar_width if collapsed else 80
+        # Hide labels before shrinking so their size hints do not hold the menu open.
+        if not collapsed:
+            for button in self.nav_buttons.values():
+                button.setText('')
+            self.brand_subtitle.hide()
+            self.sidebar_device.hide()
+        self.shell_splitter.setSizes([width, max(1, self.width()-width-12)])
+        self.sidebar_resized()
+
+    def reset_panel_sizes(self):
+        self.home_sizes = [280, 700]
+        self.home_content.setSizes(self.home_sizes)
 
     def open_vision(self):
         if self.vision_dialog is None:
@@ -510,9 +565,23 @@ class AubarWindow(QMainWindow):
         if geometry:
             self.restoreGeometry(geometry)
         # Legacy dock state deliberately does not apply to sidebar pages.
+        state = self.settings.value('sidebarSplitter')
+        if not state or not self.shell_splitter.restoreState(state):
+            self.shell_splitter.setSizes([190, 1090])
+        try:
+            self.expanded_sidebar_width = max(140, min(320, int(self.settings.value('sidebarExpandedWidth', 190))))
+        except (TypeError, ValueError):
+            self.expanded_sidebar_width = 190
+        self.sidebar_resized()
+        state = self.settings.value('homeSplitter')
+        if state and self.home_content.restoreState(state):
+            self.home_sizes = self.home_content.sizes()
+        else:
+            self.reset_panel_sizes()
         self.navigate('Inicio')
 
     def reset_layout(self):
+        self.reset_panel_sizes()
         self.avatar.center_avatar()
         self.navigate('Inicio')
 
@@ -695,23 +764,6 @@ class AubarWindow(QMainWindow):
             except (ValueError, IndexError, KeyError):
                 self.state.setText('No se pudo reproducir el retrato. Revisá el banco de imágenes.')
                 self.player = None
-        self.fit_assistant_panel()
-
-    def fit_assistant_panel(self):
-        """Keep the portrait card close to its image, leaving remaining width to chat."""
-        if self.stack.currentWidget() is not self.home:
-            return
-        bounds = self.avatar.item.boundingRect()
-        if not bounds.height():
-            return
-        margins = self.assistant_layout.contentsMargins()
-        image_height = max(1, self.avatar.viewport().height()-16)
-        width = round(image_height * bounds.width()/bounds.height() * self.avatar.zoom)
-        width += margins.left()+margins.right()+16
-        limit = max(180, round(self.home.width()*.42))
-        width = max(180, min(width, limit))
-        if self.assistant_panel.maximumWidth() != width:
-            self.assistant_panel.setFixedWidth(width)
 
     def update_summary(self):
         connected = self.runtime.connected
@@ -738,6 +790,15 @@ class AubarWindow(QMainWindow):
                 self.vision_dialog.shutdown()
             self.settings.setValue('geometry', self.saveGeometry())
             self.settings.setValue('desktopLayoutVersion', 2)
+            self.settings.setValue('sidebarSplitter', self.shell_splitter.saveState())
+            self.settings.setValue('sidebarExpandedWidth', self.expanded_sidebar_width)
+            if self.home_content.count() == 2:
+                self.settings.setValue('homeSplitter', self.home_content.saveState())
+            else:
+                # Reattach only at shutdown to save the last home split, not a one-pane state.
+                self.home_content.addWidget(self.chat_panel)
+                self.home_content.setSizes(self.home_sizes)
+                self.settings.setValue('homeSplitter', self.home_content.saveState())
             self.mascot.hide()
             self.mascot.deleteLater()
             self.runtime.close()

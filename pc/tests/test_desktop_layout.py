@@ -9,7 +9,7 @@ from PySide6.QtCore import QSettings
 from PySide6.QtWidgets import QApplication
 from PySide6.QtGui import QImage
 from PySide6.QtTest import QTest
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QPoint
 from pc.aubar_control.ui.desktop.window import AubarWindow
 
 
@@ -72,12 +72,12 @@ class DesktopLayoutTests(unittest.TestCase):
 
     def test_home_and_conversation_share_one_live_chat(self):
         panel = self.window.chat_panel
-        self.assertIs(panel.parentWidget(), self.window.home)
+        self.assertIs(panel.parentWidget(), self.window.home_content)
         self.window.navigate('Conversación')
         self.assertIs(panel.parentWidget(), self.window.chat_page)
         self.window.append('Aubar', 'Respuesta nueva')
         self.window.navigate('Inicio')
-        self.assertIs(panel.parentWidget(), self.window.home)
+        self.assertIs(panel.parentWidget(), self.window.home_content)
         self.assertIn('Respuesta nueva', self.window.chat.toPlainText())
 
     def test_home_microphone_uses_selected_input_and_stops_same_recording(self):
@@ -129,23 +129,87 @@ class DesktopLayoutTests(unittest.TestCase):
         QTest.keyClick(self.window.composer, Qt.Key.Key_Return)
         self.runtime.send.assert_called_once()
 
-    def test_wide_home_card_tracks_portrait_width_instead_of_stretching(self):
+    def test_manual_portrait_split_is_not_overwritten_by_playback(self):
         self.window.resize(1440, 900)
         self.window.show()
         self.app.processEvents()
         image = QImage(172, 320, QImage.Format.Format_RGB32)
         self.window.avatar.set_image(image)
-        self.window.fit_assistant_panel()
+        self.window.home_content.setSizes([320, 700])
         self.app.processEvents()
-        self.window.fit_assistant_panel()
+        before = self.window.home_content.sizes()
+        self.window.tick()
         self.app.processEvents()
         panel = self.window.assistant_panel
-        image_width = self.window.avatar.item.sceneBoundingRect().width()
-        self.assertLess(panel.width()-image_width, 50)
-        self.assertGreater(self.window.avatar.item.sceneBoundingRect().height(),
-                           self.window.avatar.viewport().height()-25)
+        self.assertEqual(self.window.home_content.sizes(), before)
         self.assertGreater(self.window.chat_panel.width(), panel.width())
         self.assertEqual(self.window.avatar.item.pixmap().size(), image.size())
+
+    def test_sidebar_can_collapse_expand_and_resize_with_keyboard(self):
+        self.window.show()
+        self.app.processEvents()
+        self.window.toggle_sidebar()
+        self.app.processEvents()
+        self.assertLess(self.window.shell_splitter.sizes()[0], 140)
+        self.assertEqual(self.window.nav_buttons['Inicio'].text(), '')
+        self.assertEqual(self.window.nav_buttons['Inicio'].accessibleName(), 'Inicio')
+        self.window.toggle_sidebar()
+        self.app.processEvents()
+        self.assertGreaterEqual(self.window.shell_splitter.sizes()[0], 140)
+        handle = self.window.shell_splitter.handle(1)
+        before = self.window.shell_splitter.sizes()[0]
+        QTest.keyClick(handle, Qt.Key.Key_Right)
+        self.assertGreater(self.window.shell_splitter.sizes()[0], before)
+
+    def test_home_split_survives_navigation_and_is_saved_from_chat_page(self):
+        self.window.show()
+        self.app.processEvents()
+        self.window.home_content.setSizes([310, 600])
+        before = self.window.home_content.sizes()
+        self.window.navigate('Conversación')
+        self.window.navigate('Inicio')
+        self.app.processEvents()
+        after = self.window.home_content.sizes()
+        self.assertLess(abs(after[0]-before[0]), 3)
+        self.window.navigate('Conversación')
+        self.window.close()
+        self.assertTrue(self.settings.value('homeSplitter'))
+        self.assertTrue(self.settings.value('sidebarSplitter'))
+
+    def test_saved_widths_restore_after_reopening_including_collapsed_menu(self):
+        self.window.show()
+        self.app.processEvents()
+        self.window.shell_splitter.setSizes([270, 900])
+        self.window.sidebar_resized()
+        expanded = self.window.shell_splitter.sizes()[0]
+        self.window.home_content.setSizes([260, 600])
+        ratio = self.window.home_content.sizes()[0]/sum(self.window.home_content.sizes())
+        self.window.toggle_sidebar()
+        self.window.close()
+        with patch('pc.aubar_control.ui.desktop.window.PortraitPlayer', side_effect=OSError('fixture')):
+            self.window = AubarWindow(runtime=self.runtime, scan=False, settings=self.settings)
+        self.window.timer.stop()
+        self.window.show()
+        self.app.processEvents()
+        self.assertLess(self.window.shell_splitter.sizes()[0], 140)
+        actual = self.window.home_content.sizes()
+        self.assertAlmostEqual(actual[0]/sum(actual), ratio, delta=.03)
+        self.window.toggle_sidebar()
+        self.app.processEvents()
+        self.assertAlmostEqual(self.window.shell_splitter.sizes()[0], expanded, delta=3)
+
+    def test_dragging_portrait_handle_changes_panel_width(self):
+        self.window.show()
+        self.app.processEvents()
+        splitter = self.window.home_content
+        handle = splitter.handle(1)
+        before = splitter.sizes()[0]
+        center = handle.rect().center()
+        QTest.mousePress(handle, Qt.MouseButton.LeftButton, pos=center)
+        QTest.mouseMove(handle, center+QPoint(60, 0))
+        QTest.mouseRelease(handle, Qt.MouseButton.LeftButton, pos=center+QPoint(60, 0))
+        self.app.processEvents()
+        self.assertGreater(splitter.sizes()[0], before+20)
 
     def test_camera_entry_remains_opt_in_and_reports_errors_in_summary(self):
         with patch('pc.aubar_control.services.vision.recognition.Registry', return_value=SimpleNamespace(people=[])):
