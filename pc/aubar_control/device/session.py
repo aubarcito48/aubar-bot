@@ -34,6 +34,7 @@ class DeviceSession:
         self.speech_supported = None
         self.smile_supported = None
         self.alert_supported = None
+        self.green_supported = None
 
     @property
     def connected(self) -> bool:
@@ -46,6 +47,7 @@ class DeviceSession:
         self.speech_supported = None
         self.smile_supported = None
         self.alert_supported = None
+        self.green_supported = None
         if connection is not None:
             try:
                 connection.close()
@@ -135,24 +137,37 @@ class DeviceSession:
 
     def set_alert(self, red=True) -> bool:
         """Optional extension; a red pulse expires on the device after 5 seconds."""
+        return self.set_indicator('red' if red else 'off') == 'applied'
+
+    def set_indicator(self, color):
+        """Return applied/held/unsupported without treating an old firmware as a disconnect."""
+        if color not in ('red', 'green', 'off'):
+            raise DeviceError('El color de la señal no es válido.')
         if not self.connected:
-            raise DeviceError('Primero conectá el ESP32 para usar la señal roja.')
-        if self.alert_supported is False:
-            return False
-        message = 'ALERT ' + ('red' if red else 'off')
+            raise DeviceError('Primero conectá el ESP32 para usar la señal luminosa.')
+        if self.alert_supported is False or color == 'green' and self.green_supported is False:
+            return 'unsupported'
+        message = 'ALERT ' + color
         try:
             self._serial.write((message+'\n').encode('ascii'))
             reply = self._readline(time.monotonic()+self._timeout)
             if reply == 'ERR UNKNOWN_COMMAND':
                 self.alert_supported = False
-                return False
+                return 'unsupported'
+            if color == 'green' and reply == 'ERR INVALID_ARGUMENT':
+                self.green_supported = False
+                return 'unsupported'
+            if color == 'green' and reply == 'OK ALERT HELD red':
+                self.green_supported = True
+                return 'held'
             if reply != 'OK APPLIED '+message:
                 raise DeviceError('El ESP32 no confirmó la señal luminosa.')
             self.alert_supported = True
-            return True
+            if color == 'green': self.green_supported = True
+            return 'applied'
         except (DeviceError, serial.SerialException, OSError) as error:
             self.close()
-            raise DeviceError('No se confirmó la señal roja. El aviso de PC sigue disponible; reconectá el ESP32.') from error
+            raise DeviceError('No se confirmó la señal luminosa. El aviso de PC sigue disponible; reconectá el ESP32.') from error
 
     def apply_action(self, action) -> DeviceStatus:
         message = encode_action(action)

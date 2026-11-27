@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
 
 class VisionDialog(QDialog):
     alertRaised = Signal(str)
+    recognizedRaised = Signal(str)
     deviceConnectRequested = Signal(str)
 
     def __init__(self, parent=None):
@@ -52,7 +53,7 @@ class VisionDialog(QDialog):
         self.start_button = QPushButton('Iniciar cámara'); self.start_button.clicked.connect(self.start_camera); row.addWidget(self.start_button)
         self.stop_button = QPushButton('Detener cámara'); self.stop_button.clicked.connect(self.stop_camera); self.stop_button.setEnabled(False); row.addWidget(self.stop_button)
         layout.addLayout(row)
-        self.armed = QCheckBox('Activar avisos: pantalla, sonido y LED rojo si el ESP32 es compatible')
+        self.armed = QCheckBox('Activar señales: rojo sin identificar · verde para coincidencias registradas')
         self.armed.setEnabled(False); self.armed.toggled.connect(self.set_armed); layout.addWidget(self.armed)
         self.preview = QLabel('Cámara apagada'); self.preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.preview.setMinimumSize(320,240); self.preview.setMaximumHeight(300)
@@ -80,8 +81,12 @@ class VisionDialog(QDialog):
         self.device_status = QLabel('ESP32 desconectado: el aviso de PC funciona, pero el LED necesita conexión.')
         self.device_status.setWordWrap(True); layout.addWidget(self.device_status)
         self.history = QListWidget(); self.history.setMaximumHeight(110); self.history.setAccessibleName('Avisos de cámara'); layout.addWidget(self.history)
+        row = QHBoxLayout()
         test_button = QPushButton('Probar aviso y LED rojo')
-        test_button.clicked.connect(self.test_alert); layout.addWidget(test_button)
+        test_button.clicked.connect(self.test_alert); row.addWidget(test_button)
+        green_button = QPushButton('Probar LED verde')
+        green_button.clicked.connect(self.test_positive); row.addWidget(green_button)
+        layout.addLayout(row)
         self.timer = QTimer(self); self.timer.setInterval(100); self.timer.timeout.connect(self.poll); self.timer.start()
         self.refresh_people()
         self.update_controls()
@@ -105,7 +110,7 @@ class VisionDialog(QDialog):
         self.device_connect.setEnabled(not connected and not busy and self.device_port.count() > 0)
         text = ('ESP32 conectado en ' + str(port) + '. ' +
                 ('Este firmware no admite la señal roja; necesita actualizarse.' if supported is False else
-                 'Podés probar el aviso y el LED rojo.')) if connected else (
+                 'Podés probar las señales roja y verde.')) if connected else (
                  'Conectando ESP32…' if busy else
                  'ESP32 desconectado: el aviso de PC funciona, pero el LED necesita conexión.')
         self.device_status.setText(text)
@@ -224,6 +229,8 @@ class VisionDialog(QDialog):
                 self.add_notice('Error: ' + value)
             elif kind == 'alert' and self.armed.isChecked():
                 self.add_notice(value); QApplication.beep(); self.alertRaised.emit(value)
+            elif kind == 'recognized' and self.armed.isChecked():
+                self.add_notice(value); self.recognizedRaised.emit(value)
             elif kind == 'stopped':
                 self.armed.setChecked(False); self.armed.setEnabled(False)
                 self.stop_button.setEnabled(False)
@@ -247,6 +254,10 @@ class VisionDialog(QDialog):
     def test_alert(self):
         text = 'Prueba manual de aviso. No corresponde a una detección de cámara.'
         self.add_notice(text); QApplication.beep(); self.alertRaised.emit(text)
+
+    def test_positive(self):
+        text = 'Prueba manual del LED verde. No confirma una identidad ni seguridad.'
+        self.add_notice(text); self.recognizedRaised.emit(text)
 
     def shutdown(self):
         if self.shutting_down: return

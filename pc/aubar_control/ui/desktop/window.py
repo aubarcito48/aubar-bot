@@ -404,6 +404,7 @@ class AubarWindow(QMainWindow):
             from .vision import VisionDialog
             self.vision_dialog = VisionDialog(self)
             self.vision_dialog.alertRaised.connect(self.camera_alert)
+            self.vision_dialog.recognizedRaised.connect(self.camera_positive)
             self.vision_dialog.deviceConnectRequested.connect(self.runtime.connect)
         self.update_vision_device()
         self.vision_dialog.show()
@@ -424,6 +425,10 @@ class AubarWindow(QMainWindow):
         self.statusBar().showMessage(message, 10000)
         if hasattr(self.runtime, 'camera_alert'):
             self.runtime.camera_alert()
+
+    def camera_positive(self, message):
+        self.statusBar().showMessage(message, 7000)
+        self.runtime.camera_positive()
 
     def _restore_layout(self):
         geometry = self.settings.value('geometry')

@@ -71,5 +71,30 @@ class VisionTests(unittest.TestCase):
         for now in (0,.5,1,1.5,4):
             self.assertFalse(policy.update([face], now, armed=True, enrolled=True))
 
+    def test_green_requires_same_known_identity_and_sustained_clean_scene(self):
+        face = Observation((20,20,100,100), 'known', 'A')
+        policy = AlertPolicy(target='known')
+        for now in (0,.5,1,1.5):
+            self.assertFalse(policy.update([face], now, armed=True, enrolled=True))
+        self.assertTrue(policy.update([face], 2, armed=True, enrolled=True))
+        self.assertFalse(policy.update([face], 2.5, armed=True, enrolled=True))
+        for status in ('unknown','uncertain','unusable'):
+            policy = AlertPolicy(target='known')
+            for now in (0,.5,1,1.5): policy.update([face], now, armed=True, enrolled=True)
+            mixed = [face, Observation((300,20,100,100),status,'Otra')]
+            self.assertFalse(policy.update(mixed, 2, armed=True, enrolled=True))
+            self.assertFalse(policy.update([face], 2.5, armed=True, enrolled=True))
+
+    def test_identity_change_empty_registry_and_disarmed_never_produce_green(self):
+        face = Observation((20,20,100,100), 'known', 'A')
+        for armed,enrolled in ((False,True),(True,False)):
+            policy = AlertPolicy(target='known')
+            for now in (0,.5,1,1.5,2,2.5):
+                self.assertFalse(policy.update([face],now,armed=armed,enrolled=enrolled))
+        policy = AlertPolicy(target='known')
+        for now in (0,.5,1,1.5): policy.update([face],now,armed=True,enrolled=True)
+        other = Observation(face.box,'known','B')
+        self.assertFalse(policy.update([other],2,armed=True,enrolled=True))
+
 
 if __name__ == '__main__': unittest.main()

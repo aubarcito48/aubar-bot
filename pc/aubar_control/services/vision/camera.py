@@ -51,6 +51,7 @@ class CameraMonitor:
             capture.set(cv.CAP_PROP_FRAME_HEIGHT, 480)
             self._event('ready', len(registry.people))
             policy = AlertPolicy()
+            known_policy = AlertPolicy(target='known')
             while not self.stop_requested.is_set():
                 started = time.monotonic()
                 ok, frame = capture.read()
@@ -63,6 +64,8 @@ class CameraMonitor:
                 now = time.monotonic()
                 if policy.update(observations, now, armed=self.armed.is_set(), enrolled=bool(registry.people)):
                     self._event('alert', 'Rostro sin identificar sostenido. Revisá la cámara; no confirma una intrusión.')
+                if known_policy.update(observations, now, armed=self.armed.is_set(), enrolled=bool(registry.people)):
+                    self._event('recognized', 'Coincidencia sostenida con una persona registrada. Señal verde solicitada; no confirma que la escena sea segura.')
                 for face in observations:
                     x,y,w,h = face.box
                     color = (80,210,80) if face.status == 'known' else (30,30,230) if face.status == 'unknown' else (0,190,230)

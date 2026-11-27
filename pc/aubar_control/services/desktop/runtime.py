@@ -117,6 +117,12 @@ class DesktopRuntime:
         else:
             self.emit('camera_led', 'Señal roja no enviada: ESP32 desconectado. El aviso de PC está activo.')
 
+    def camera_positive(self):
+        if self.connected:
+            self._job('camera_positive', self.serial, lambda: self.session.set_indicator('green'))
+        else:
+            self.emit('camera_led', 'Coincidencia registrada. Señal verde no enviada: ESP32 desconectado.')
+
     def select(self, action):
         self.emit('visual', action)
         if self.connected:
@@ -293,7 +299,13 @@ class DesktopRuntime:
                 self.emit('voice_rejected', (result.text, result.message))
 
     def _complete(self, kind, result, context):
-        if kind == 'camera_alert':
+        if kind == 'camera_positive':
+            self.emit('camera_led', {
+                'applied': 'ESP32 confirmó la orden verde por 5 segundos: coincidencia registrada.',
+                'held': 'Se conserva la señal roja activa; tiene prioridad sobre el verde.',
+                'unsupported': 'El firmware conectado no admite el verde. Actualizalo; el reconocimiento sigue disponible.',
+            }[result])
+        elif kind == 'camera_alert':
             self.emit('camera_led', 'ESP32 confirmó la orden de luz roja por 5 segundos; verificá el color en la placa.' if result else
                       'El firmware conectado no admite la señal roja. Actualizalo; el aviso de PC sigue activo.')
         elif kind == 'reply':
@@ -350,7 +362,7 @@ class DesktopRuntime:
             try:
                 result = future.result()
                 # Device lifecycle and microphone cleanup must finish across cancellation.
-                if epoch == self.revision or kind in ('connect', 'disconnect', 'ports', 'inputs', 'auto_finish', 'camera_alert'):
+                if epoch == self.revision or kind in ('connect', 'disconnect', 'ports', 'inputs', 'auto_finish', 'camera_alert', 'camera_positive'):
                     self._complete(kind, result, context)
                 elif kind in ('record_start', 'record_finish'):
                     self.capture.cancel()

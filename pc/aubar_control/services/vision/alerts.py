@@ -11,7 +11,9 @@ def overlap(a, b):
 
 
 class AlertPolicy:
-    def __init__(self, duration=2.0, samples=5, cooldown=30.0, max_gap=.8):
+    def __init__(self, duration=2.0, samples=5, cooldown=30.0, max_gap=.8, target='unknown'):
+        if target not in ('unknown', 'known'): raise ValueError('Estado de señal inválido.')
+        self.target = target
         self.duration, self.samples, self.cooldown, self.max_gap = duration, samples, cooldown, max_gap
         self.tracks = []
         self.last_alert = -math.inf
@@ -23,6 +25,8 @@ class AlertPolicy:
         self.previous = now
         if not armed or not enrolled:
             return False
+        if self.target == 'known' and any(face.status != 'known' for face in observations):
+            observations = []  # A mixed or uncertain scene must not produce a green signal.
         # Match ALL face states first so a known/uncertain face interrupts a track.
         old = list(self.tracks)
         self.tracks = []
@@ -30,10 +34,12 @@ class AlertPolicy:
             candidates = [(overlap(face.box, t['box']), i) for i, t in enumerate(old)]
             score, index = max(candidates, default=(0, -1))
             previous = old.pop(index) if score >= .3 else None
-            if face.status != 'unknown':
+            if face.status != self.target:
                 continue
+            if self.target == 'known' and previous and previous['label'] != face.label:
+                previous = None
             track = dict(box=face.box, start=previous['start'] if previous else now,
-                         count=previous['count']+1 if previous else 1)
+                         count=previous['count']+1 if previous else 1, label=face.label)
             self.tracks.append(track)
         should_alert = any(t['count'] >= self.samples and now-t['start'] >= self.duration for t in self.tracks)
         if should_alert and now-self.last_alert >= self.cooldown:

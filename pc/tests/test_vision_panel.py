@@ -76,6 +76,20 @@ class PanelTests(unittest.TestCase):
         self.panel.set_device_state(True, 'COM3', ports, supported=False)
         self.assertIn('actualizarse', self.panel.device_status.text())
 
+    def test_recognized_signal_is_opt_in_and_does_not_sound_alarm(self):
+        monitor = Mock(running=True, events=Queue(), frames=Queue())
+        self.panel.monitor = monitor
+        monitor.events.put(('ready',1)); self.panel.poll()
+        self.panel.armed.setChecked(True)
+        callback = Mock(); self.panel.recognizedRaised.connect(callback)
+        with patch.object(QApplication,'beep') as beep:
+            monitor.events.put(('recognized','Coincidencia registrada')); self.panel.poll()
+            callback.assert_called_once_with('Coincidencia registrada')
+            beep.assert_not_called()
+            self.panel.armed.setChecked(False)
+            monitor.events.put(('recognized','Evento viejo')); self.panel.poll()
+            self.assertEqual(callback.call_count,1)
+
     def test_enrollment_waits_for_camera_release_before_writing_registry(self):
         monitor = Mock(running=True, events=Queue(), frames=Queue())
         self.panel.monitor = monitor

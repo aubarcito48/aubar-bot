@@ -28,6 +28,18 @@ class AlertDeviceTests(unittest.TestCase):
         self.assertFalse(session.connected)
         connection.write.assert_called_once()
 
+    def test_green_compatibility_and_red_priority_are_not_serial_failures(self):
+        session = self.session(['OK APPLIED ALERT green','OK ALERT HELD red'])
+        self.assertEqual(session.set_indicator('green'), 'applied')
+        self.assertEqual(session.set_indicator('green'), 'held')
+        self.assertTrue(session.connected)
+        session = self.session(['ERR INVALID_ARGUMENT','OK APPLIED ALERT red'])
+        self.assertEqual(session.set_indicator('green'), 'unsupported')
+        self.assertEqual(session.set_indicator('green'), 'unsupported')
+        self.assertTrue(session.set_alert())
+        self.assertTrue(session.connected)
+        with self.assertRaises(DeviceError): session.set_indicator('blue')
+
     def test_disconnected_device_does_not_block_pc_alert(self):
         runtime = DesktopRuntime.__new__(DesktopRuntime)
         runtime.session = Mock(connected=False)
