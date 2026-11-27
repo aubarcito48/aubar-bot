@@ -23,7 +23,7 @@ La función está integrada en el panel Qt predeterminado, no en el panel antigu
 ## Registrar y probar
 
 1. Abrir **Cámara** desde la barra superior o **Cámara y personas registradas** en Conexiones.
-2. Con la cámara detenida, escribir un nombre y pulsar **Agregar fotos**. Elegir fotos autorizadas de esa misma persona, con exactamente un rostro visible por imagen. Se admite un máximo de diez fotos por persona, de hasta 10 MB y 16 megapíxeles cada una.
+2. Escribir un nombre y pulsar **Agregar fotos**, incluso si la vista previa está activa. Al confirmar las fotos, Aubar detiene la cámara y espera a que se libere antes de guardar el registro. Elegir fotos autorizadas de esa misma persona, con exactamente un rostro visible por imagen. Se admite un máximo de diez fotos por persona, de hasta 10 MB y 16 megapíxeles cada una.
 3. Usar fotos nítidas con buena iluminación y pequeñas variaciones de pose. Las fotos que no superan la revisión se rechazan; si falla una del lote, ese lote no se guarda. Agregar más fotos con el mismo nombre amplía el registro existente.
 4. Pulsar **Iniciar cámara**. El índice inicial es `0`; probar otro si hay más de una cámara. Si otra aplicación está usándola o Windows deniega acceso, se mostrará el error.
 5. Comprobar las etiquetas de coincidencia antes de habilitar avisos. El cuadro verde significa similitud con un registro, no identidad confirmada. Rojo significa sin identificar; amarillo, rostro no evaluable o coincidencia ambigua.
@@ -31,7 +31,7 @@ La función está integrada en el panel Qt predeterminado, no en el panel antigu
 7. Usar **Probar aviso y LED rojo** para comprobar la ruta de señal sin simular una intrusión. Requiere sonido de sistema habilitado; la señal roja requiere ESP32 conectado y firmware compatible.
 8. Pulsar **Detener cámara** para liberar el dispositivo. Cerrar el panel solicita la parada; cerrar Aubar también detiene la captura. Durante la parada no se inicia otra sesión de cámara.
 
-Para eliminar una persona, detener la cámara, seleccionar su entrada y pulsar **Eliminar registro**.
+Para eliminar una persona, seleccionar su entrada y pulsar **Eliminar registro**. Si la cámara está activa se detiene automáticamente. Después de agregar o eliminar registros, pulsar **Iniciar cámara** para usar la lista actualizada.
 
 ## Señales y reglas
 

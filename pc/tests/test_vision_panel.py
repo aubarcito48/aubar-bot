@@ -1,10 +1,11 @@
 """Qt lifecycle tests with synthetic frames; never touch a real webcam."""
 import unittest
+from concurrent.futures import Future
 from queue import Queue
 from unittest.mock import Mock, patch
 from types import SimpleNamespace
 
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QFileDialog
 from pc.aubar_control.ui.desktop.vision import VisionDialog
 
 
@@ -51,6 +52,38 @@ class PanelTests(unittest.TestCase):
         monitor.stop.assert_called_once()
         self.assertIs(self.panel.monitor, monitor)
         self.assertFalse(self.panel.isVisible())
+
+    def test_registration_fields_stay_usable_during_capture(self):
+        monitor = Mock(running=True, events=Queue(), frames=Queue())
+        self.panel.monitor = monitor
+        self.panel.update_controls()
+        self.assertTrue(self.panel.name.isEnabled())
+        self.assertTrue(self.panel.add_button.isEnabled())
+        self.assertTrue(self.panel.remove_button.isEnabled())
+        self.assertFalse(self.panel.camera_index.isEnabled())
+        self.assertFalse(self.panel.start_button.isEnabled())
+
+    def test_enrollment_waits_for_camera_release_before_writing_registry(self):
+        monitor = Mock(running=True, events=Queue(), frames=Queue())
+        self.panel.monitor = monitor
+        self.panel.name.setText('Prueba')
+        pending = Future()
+        with patch.object(QFileDialog, 'getOpenFileNames', return_value=(['test.png'], '')), \
+             patch.object(self.panel.pool, 'submit', return_value=pending) as submit:
+            self.panel.enroll()
+            monitor.stop.assert_called_once()
+            submit.assert_not_called()
+            self.panel.poll()
+            submit.assert_not_called()
+            monitor.running = False
+            self.panel.poll()  # Observe that capture has actually released.
+            self.panel.poll()  # Start enrollment only after release.
+            submit.assert_called_once_with(self.panel._enroll, 'Prueba', ['test.png'])
+            self.assertFalse(self.panel.name.isEnabled())
+            pending.set_result('Registro actualizado.')
+            self.panel.poll()
+            self.assertTrue(self.panel.name.isEnabled())
+            self.assertTrue(self.panel.start_button.isEnabled())
 
 
 if __name__ == '__main__': unittest.main()

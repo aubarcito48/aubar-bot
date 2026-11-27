@@ -28,6 +28,8 @@ class VisionDialog(QDialog):
         self.resize(760, 840)
         self.monitor = None
         self.task = None
+        self.pending_registration = None
+        self.stopping = False
         self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix='aubar-enrollment')
         self.shutting_down = False
         layout = QVBoxLayout(self)
@@ -56,6 +58,8 @@ class VisionDialog(QDialog):
         layout.addWidget(self.preview, 1)
         self.status = QLabel('La cámara se enciende sólo al pulsar Iniciar.'); self.status.setWordWrap(True); layout.addWidget(self.status)
         layout.addWidget(QLabel('Personas registradas · fotos autorizadas, con un solo rostro por imagen'))
+        enrollment_hint = QLabel('Podés agregar fotos mientras ves la cámara: se detendrá automáticamente antes de guardar el registro.')
+        enrollment_hint.setWordWrap(True); layout.addWidget(enrollment_hint)
         self.people = QListWidget(); self.people.setMaximumHeight(100); self.people.setAccessibleName('Personas registradas'); layout.addWidget(self.people)
         row = QHBoxLayout()
         self.name = QLineEdit(); self.name.setPlaceholderText('Nombre de la persona'); self.name.setAccessibleName('Nombre para registrar'); row.addWidget(self.name)
@@ -70,6 +74,7 @@ class VisionDialog(QDialog):
         test_button.clicked.connect(self.test_alert); layout.addWidget(test_button)
         self.timer = QTimer(self); self.timer.setInterval(100); self.timer.timeout.connect(self.poll); self.timer.start()
         self.refresh_people()
+        self.update_controls()
 
     def refresh_people(self):
         self.people.clear()
@@ -81,14 +86,19 @@ class VisionDialog(QDialog):
         except (ImportError, ValueError, OSError):
             self.status.setText('No se pudo leer el registro. Revisá la instalación y data/vision/people.json antes de iniciar.')
 
-    def editing(self, enabled):
-        for widget in (self.name, self.add_button, self.remove_button, self.camera_index, self.threshold, self.start_button):
-            widget.setEnabled(enabled)
+    def update_controls(self):
+        busy = self.task is not None or self.pending_registration is not None
+        for widget in (self.name, self.add_button, self.remove_button):
+            widget.setEnabled(not busy)
+        for widget in (self.camera_index, self.threshold, self.start_button):
+            widget.setEnabled(self.monitor is None and not busy)
+        self.stop_button.setEnabled(self.monitor is not None and not self.stopping)
 
     def start_camera(self):
         from ...services.vision.camera import CameraMonitor
         self.monitor = CameraMonitor(self.camera_index.value(), self.threshold.value())
-        self.editing(False); self.stop_button.setEnabled(True)
+        self.stopping = False
+        self.update_controls()
         self.status.setText('Iniciando cámara y modelos…')
         self.monitor.start()
 
@@ -100,6 +110,7 @@ class VisionDialog(QDialog):
     def stop_camera(self):
         self.armed.setChecked(False); self.armed.setEnabled(False)
         if self.monitor: self.monitor.stop()
+        self.stopping = self.monitor is not None
         self.stop_button.setEnabled(False)
         self.status.setText('Deteniendo cámara…' if self.monitor else 'Cámara apagada.')
 
@@ -111,8 +122,16 @@ class VisionDialog(QDialog):
         if not files: return
         if len(files) > 10:
             self.status.setText('Elegí como máximo 10 fotos de la misma persona.'); return
-        self.editing(False); self.status.setText('Revisando fotos y preparando el registro…')
-        self.task = self.pool.submit(self._enroll, name, files)
+        self.queue_registration(self._enroll, name, files)
+
+    def queue_registration(self, function, *args):
+        # Keep forms usable during preview; stop the sole camera owner before
+        # changing the registry snapshot used for recognition.
+        self.pending_registration = (function, args)
+        self.stop_camera()
+        self.update_controls()
+        self.status.setText('Deteniendo cámara para actualizar el registro…' if self.monitor else
+                            'Preparando la actualización del registro…')
 
     @staticmethod
     def _enroll(name, files):
@@ -130,11 +149,13 @@ class VisionDialog(QDialog):
     def remove(self):
         selected = self.people.currentItem()
         if not selected: return
-        try:
-            from ...services.vision.recognition import Registry
-            registry = Registry(); registry.remove(selected.data(Qt.ItemDataRole.UserRole))
-            self.refresh_people(); self.status.setText('Registro eliminado.')
-        except (ValueError, OSError): self.status.setText('No se pudo eliminar el registro.')
+        self.queue_registration(self._remove, selected.data(Qt.ItemDataRole.UserRole))
+
+    @staticmethod
+    def _remove(identifier):
+        from ...services.vision.recognition import Registry
+        registry = Registry(); registry.remove(identifier)
+        return 'Registro eliminado. Podés volver a iniciar la cámara.'
 
     def poll(self):
         if self.task and self.task.done():
@@ -142,14 +163,21 @@ class VisionDialog(QDialog):
             except ImportError: self.status.setText('Instalá pc/requirements-vision.txt y prepará los modelos de visión.')
             except (ValueError, OSError) as error: self.status.setText(str(error))
             except Exception: self.status.setText('No se pudo completar el registro. Revisá las fotos y los modelos.')
-            self.task = None; self.editing(True); self.refresh_people()
-        if not self.monitor: return
+            self.task = None; self.update_controls(); self.refresh_people()
+        if not self.monitor:
+            if self.pending_registration and not self.shutting_down:
+                function, args = self.pending_registration
+                self.pending_registration = None
+                self.task = self.pool.submit(function, *args)
+                self.update_controls()
+                self.status.setText('Actualizando registro…')
+            return
         while True:
             try: kind, value = self.monitor.events.get_nowait()
             except Empty: break
             if kind == 'ready':
-                self.armed.setEnabled(value > 0)
-                self.status.setText('Cámara activa. Activá los avisos si querés vigilar.' if value else 'Registro vacío: agregá fotos con la cámara detenida. No se emitirán alertas.')
+                self.armed.setEnabled(value > 0 and not self.stopping)
+                self.status.setText('Cámara activa. Activá los avisos si querés vigilar.' if value else 'Registro vacío: escribí un nombre y agregá fotos. La cámara se detendrá para registrarlas.')
             elif kind == 'error':
                 self.status.setText(value)
                 self.add_notice('Error: ' + value)
@@ -163,12 +191,13 @@ class VisionDialog(QDialog):
             height,width,_ = rgb.shape
             image = QImage(rgb.data, width, height, rgb.strides[0], QImage.Format.Format_RGB888).copy()
             self.preview.setPixmap(QPixmap.fromImage(image).scaled(self.preview.size(), Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation))
-            if self.monitor.running:
+            if self.monitor.running and not self.stopping:
                 self.status.setText(' · '.join(face.label for face in faces) if faces else 'No se detectan rostros visibles; esto no descarta presencia de personas.')
         except Empty: pass
         if not self.monitor.running:
             self.monitor = None; self.preview.clear(); self.preview.setText('Cámara apagada')
-            self.editing(True)
+            self.stopping = False
+            self.update_controls()
 
     def add_notice(self, text):
         self.history.insertItem(0, time.strftime('%H:%M:%S') + ' · ' + text)
@@ -181,6 +210,7 @@ class VisionDialog(QDialog):
     def shutdown(self):
         if self.shutting_down: return
         self.shutting_down = True
+        self.pending_registration = None
         self.stop_camera(); self.timer.stop()
         self.pool.shutdown(wait=False, cancel_futures=True)
 
