@@ -12,3 +12,18 @@ application. Verify the licenses of the modules included in a release. This file
 does not replace the upstream license texts or grant a license to Aubar itself.
 
 The existing voice models, encoder and avatar resources retain their own notices.
+
+## Optional local vision
+
+OpenCV Python headless is used for image processing, YuNet detection and SFace
+comparison. OpenCV is distributed under Apache-2.0; retain its package notices.
+The model installer pins OpenCV Zoo revision
+`48b10fa505aeb51fbd127fc60a5c660040e823b7` and verifies each ONNX SHA-256.
+It downloads each model's upstream license beside the local weights:
+
+- [YuNet: MIT](https://github.com/opencv/opencv_zoo/tree/48b10fa505aeb51fbd127fc60a5c660040e823b7/models/face_detection_yunet).
+- [SFace: Apache-2.0 as distributed by OpenCV Zoo](https://github.com/opencv/opencv_zoo/tree/48b10fa505aeb51fbd127fc60a5c660040e823b7/models/face_recognition_sface).
+
+Weights are downloaded to the ignored `models/vision/` directory. Registration
+descriptors and names stay in ignored `data/vision/`; do not redistribute personal
+registration data with application packages.
