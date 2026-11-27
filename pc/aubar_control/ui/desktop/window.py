@@ -17,39 +17,8 @@ from ...services.recognition.voice_commands import VoiceAction
 from ...services.desktop.runtime import DesktopRuntime
 
 
-STYLE = """
-QMainWindow, QWidget#workspace { background: #101925; color: #e8edf3; }
-QWidget { color: #e8edf3; font-family: 'Segoe UI'; font-size: 13px; }
-QDockWidget { color: #bbc9d8; font-weight: 600; }
-QDockWidget::title { background: #192536; padding: 10px; border-bottom: 1px solid #304054; }
-QWidget#dockBody { background: #162131; }
-QLabel#section { color: #edf3f7; font-weight: 600; margin-top: 15px; }
-QLabel#muted { color: #a7b7ca; }
-QLabel#brand { font-size: 24px; font-weight: 700; color: #edf3f7; padding: 8px; }
-QLabel#state { color: #73dccb; padding: 8px; }
-QToolBar { background: #142030; border: 0; border-bottom: 1px solid #304054; spacing: 7px; padding: 8px; }
-QToolButton, QPushButton { background: #233247; border: 1px solid #3b5069; border-radius: 7px; padding: 8px 11px; }
-QToolButton:hover, QPushButton:hover { background: #30465c; border-color: #73dccb; }
-QPushButton#primary { background: #69d6c4; color: #10232b; font-weight: 600; border-color: #69d6c4; }
-QPushButton:disabled { color: #91a1b3; background: #1b2736; border-color: #28394b; }
-QComboBox, QPlainTextEdit, QTextBrowser { background: #101b29; border: 1px solid #3b5069; border-radius: 7px; padding: 8px; selection-background-color: #386b76; }
-QComboBox { min-height: 23px; }
-QComboBox QAbstractItemView { background: #1c2a3d; selection-background-color: #386b76; }
-QCheckBox { spacing: 8px; padding-top: 8px; padding-bottom: 8px; }
-QCheckBox::indicator { width: 16px; height: 16px; }
-QSlider::groove:horizontal { height: 4px; background: #354961; border-radius: 2px; }
-QSlider::handle:horizontal { background: #73dccb; width: 14px; margin: -5px 0; border-radius: 7px; }
-QScrollArea { border: 0; background: #162131; }
-QScrollBar:vertical { background: #142030; width: 10px; }
-QScrollBar::handle:vertical { background: #425b73; min-height: 24px; border-radius: 4px; }
-QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
-QMainWindow::separator { background: #304054; width: 3px; height: 3px; }
-QStatusBar { background: #142030; color: #a7b7ca; }
-QMenu { background: #1b293b; border: 1px solid #425b73; padding: 6px; }
-QMenu::item { padding: 8px 20px; }
-QMenu::item:selected { background: #30465c; }
-QPushButton:focus, QToolButton:focus, QComboBox:focus, QPlainTextEdit:focus { border-color: #73dccb; }
-"""
+from .theme import STYLE, load_fonts
+
 
 
 class Composer(QPlainTextEdit):
@@ -183,6 +152,7 @@ class AubarWindow(QMainWindow):
         self.resize(1280, 860)
         self.setMinimumSize(820, 650)
         self.setDockOptions(QMainWindow.DockOption.AnimatedDocks | QMainWindow.DockOption.AllowNestedDocks)
+        load_fonts()
         self.setStyleSheet(STYLE)
         self._build_workspace()
         self._build_connections()
@@ -470,7 +440,7 @@ class AubarWindow(QMainWindow):
         self.activateWindow()
 
     def append(self, author, text):
-        color = '#73dccb' if author == 'Aubar' else '#b9c9e0'
+        color = '#365f80' if author == 'Aubar' else '#5b5142'
         safe = html.escape(text).replace('\n', '<br>')
         self.chat.append(f'<p style="margin:8px 0"><b style="color:{color}">{html.escape(author)}</b><br>{safe}</p>')
         self.chat.moveCursor(QTextCursor.MoveOperation.End)

@@ -19,14 +19,9 @@ class VisionDialog(QDialog):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setWindowTitle('Aubar · Cámara y personas registradas')
-        self.setStyleSheet('''
-            QDialog { background:#101925; color:#e8edf3; }
-            QLabel, QCheckBox { color:#e8edf3; }
-            QLineEdit, QSpinBox, QDoubleSpinBox, QListWidget {
-                background:#162131; color:#e8edf3; border:1px solid #425b73;
-                padding:5px; selection-background-color:#386b76;
-            }
-        ''')
+        from .theme import STYLE, load_fonts
+        load_fonts()
+        self.setStyleSheet(STYLE)
         self.resize(760, 840)
         self.monitor = None
         self.task = None
