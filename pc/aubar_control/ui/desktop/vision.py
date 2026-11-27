@@ -101,7 +101,7 @@ class VisionDialog(QDialog):
         self.armed.setChecked(False); self.armed.setEnabled(False)
         if self.monitor: self.monitor.stop()
         self.stop_button.setEnabled(False)
-        self.status.setText('Deteniendo cámara…')
+        self.status.setText('Deteniendo cámara…' if self.monitor else 'Cámara apagada.')
 
     def enroll(self):
         name = self.name.text().strip()

@@ -28,6 +28,14 @@ portfolio, YouTube y el puente de WhatsApp.
 
 ## Tecnologías y propósito
 
+### Cámara y personas registradas
+
+El panel Qt incluye una función opcional de **reconocimiento facial local** con OpenCV, YuNet y SFace. Permite registrar personas mediante fotos e iniciar la cámara desde un botón. Una detección sostenida sin identificar puede generar aviso en pantalla, sonido de sistema y señal roja de cinco segundos en el RGB del ESP32 con firmware actualizado. La cámara arranca apagada y los datos del registro quedan fuera de Git.
+
+Preparar el módulo con `.\tools\start_control.ps1 -Vision`. Ver [instalación, registro, pruebas y límites](docs/vision-local.md). No identifica intenciones ni detecta incendios, violencia o comportamiento del perro; tampoco confirma una intrusión por no reconocer un rostro.
+
+### Conversación, voz y dispositivo
+
 | Tecnología | Para qué se usa |
 | --- | --- |
 | Python y Tkinter | Panel de escritorio, micrófono e integraciones. |

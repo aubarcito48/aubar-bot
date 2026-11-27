@@ -1,4 +1,4 @@
-param([string]$PythonExecutable = '', [switch]$Legacy)
+param([string]$PythonExecutable = '', [switch]$Legacy, [switch]$Vision)
 
 $ErrorActionPreference = 'Stop'
 $kirbyRoot = Split-Path $PSScriptRoot -Parent
@@ -55,6 +55,15 @@ if (-not $Legacy) {
         & $kirbyPython -c 'from PySide6.QtWidgets import QApplication'
         if ($LASTEXITCODE -ne 0) { throw 'No se pudo cargar Qt. Revisa la instalacion de la interfaz desktop.' }
     }
+}
+if ($Vision) {
+    & $kirbyPython -c 'import cv2, PIL, sys; from importlib.metadata import version; assert version(sys.argv[1]) == sys.argv[2]; assert version(sys.argv[3]) == sys.argv[4]' opencv-python-headless 4.13.0.92 Pillow 12.3.0
+    if ($LASTEXITCODE -ne 0) {
+        & $kirbyPython -m pip install -r (Join-Path $kirbyRoot 'pc\requirements-vision.txt')
+        if ($LASTEXITCODE -ne 0) { throw 'No se pudieron instalar las dependencias de vision.' }
+    }
+    & $kirbyPython (Join-Path $kirbyRoot 'tools\vision\prepare_vision.py')
+    if ($LASTEXITCODE -ne 0) { throw 'No se pudieron preparar los modelos de vision.' }
 }
 $kirbyWindowPython = Join-Path $kirbyEnv 'Scripts\pythonw.exe'
 $aubarLaunchArgs = @('-m', 'pc.aubar_control')

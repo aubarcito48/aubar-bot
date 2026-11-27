@@ -19,11 +19,19 @@ Fuera de esta versión: detección de cuerpos sin rostro, fuego/humo, violencia,
 ## Avances y comprobaciones
 
 - [x] 1. Documentar diseño y separar datos privados de archivos versionados.
-- [ ] 2. Instalar dependencia opcional y preparar modelos con integridad y avisos de licencia.
-- [ ] 3. Implementar registro, calidad, comparación y política temporal; probar rechazos, ambigüedad y pausa de alertas.
-- [ ] 4. Integrar captura en un worker con cola acotada, vista previa, registro y señal de PC; probar cierre y errores.
-- [ ] 5. Añadir extensión USB y LED con apagado autónomo; compilar y probar protocolo y compatibilidad.
-- [ ] 6. Documentar uso, ejecutar regresiones y verificar integración. La precisión con las fotos reales y el encaje del LED en la carcasa requieren prueba con Nahuel.
+- [x] 2. Instalar dependencia opcional y preparar modelos con integridad y avisos de licencia.
+- [x] 3. Implementar registro, calidad, comparación y política temporal; probar rechazos, ambigüedad y pausa de alertas.
+- [x] 4. Integrar captura en un worker con cola acotada, vista previa, registro y señal de PC; probar cierre y errores.
+- [x] 5. Añadir extensión USB y LED con apagado autónomo; compilar y probar protocolo y compatibilidad.
+- [x] 6. Documentar uso, ejecutar regresiones y verificar integración. La precisión con las fotos reales y el encaje del LED en la carcasa requieren prueba con Nahuel.
+
+## Verificación de esta entrega
+
+105 pruebas de Python aprobadas, incluyendo comparación con descriptores sintéticos, registro, política temporal, ciclo de captura, panel Qt y compatibilidad USB. `firmware/tests/vision_alert.cpp` compilado con MSVC C++17 y ejecutado: parser, ACK, expiración de cinco segundos, desborde de contador y convivencia con habla aprobados. Panel revisado visualmente en Windows sin iniciar captura por defecto.
+
+Firmware compilado con Arduino ESP32 3.3.8: 11.888.181 bytes de programa (94 %), 23.588 bytes de variables globales. Cargado en el ESP32-S3 de COM3, hash de escritura verificado. La placa confirmó `ALERT red` y `ALERT off`. Con expresión neutral y habla activa, la secuencia de cuadros fue 498, 509, 520 y 531 mientras la señal roja estaba solicitada; cero errores de decodificación. Se apagaron habla y señal y se cerró el puerto al terminar. La apariencia física del color sigue sujeta a observación del usuario.
+
+Cámara real índice 0: doce fotogramas recibidos a 640 × 480, con un rostro detectado en cada uno. No se guardaron imágenes ni se registraron identidades durante la prueba; la cámara fue liberada. Falta la calibración con fotos registradas y personas no registradas en el entorno real. Estas pruebas no certifican precisión facial ni detección de peligros.
 
 ## Archivos previstos
 
