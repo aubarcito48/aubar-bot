@@ -40,7 +40,6 @@ class AvatarView(QGraphicsView):
         self.setScene(scene)
         self.item = QGraphicsPixmapItem()
         self.item.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIsMovable, True)
-        self.item.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIsSelectable, True)
         self.item.setTransformationMode(Qt.TransformationMode.SmoothTransformation)
         scene.addItem(self.item)
         self.setFrameShape(QFrame.Shape.NoFrame)
@@ -50,7 +49,7 @@ class AvatarView(QGraphicsView):
         self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self._centered = False
         self.zoom = 1.0
-        self.setMinimumSize(180, 200)
+        self.setMinimumSize(80, 200)
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
@@ -247,7 +246,7 @@ class AubarWindow(QMainWindow):
         self.home_content.setSpacing(22)
         self.assistant_panel = QFrame()
         self.assistant_panel.setObjectName('card')
-        self.assistant_panel.setMinimumWidth(220)
+        self.assistant_panel.setMinimumWidth(180)
         self.assistant_layout = QVBoxLayout(self.assistant_panel)
         self.assistant_layout.setContentsMargins(14, 14, 14, 14)
         self.assistant_layout.setSpacing(10)
@@ -261,7 +260,7 @@ class AubarWindow(QMainWindow):
         self.home_mic = self.label('Micrófono desactivado')
         self.home_mic.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.assistant_layout.addWidget(self.home_mic)
-        self.home_content.addWidget(self.assistant_panel, 2)
+        self.home_content.addWidget(self.assistant_panel)
         self.home_layout.addLayout(self.home_content, 1)
         status_row = QHBoxLayout()
         status_row.setSpacing(12)
@@ -696,6 +695,23 @@ class AubarWindow(QMainWindow):
             except (ValueError, IndexError, KeyError):
                 self.state.setText('No se pudo reproducir el retrato. Revisá el banco de imágenes.')
                 self.player = None
+        self.fit_assistant_panel()
+
+    def fit_assistant_panel(self):
+        """Keep the portrait card close to its image, leaving remaining width to chat."""
+        if self.stack.currentWidget() is not self.home:
+            return
+        bounds = self.avatar.item.boundingRect()
+        if not bounds.height():
+            return
+        margins = self.assistant_layout.contentsMargins()
+        image_height = max(1, self.avatar.viewport().height()-16)
+        width = round(image_height * bounds.width()/bounds.height() * self.avatar.zoom)
+        width += margins.left()+margins.right()+16
+        limit = max(180, round(self.home.width()*.42))
+        width = max(180, min(width, limit))
+        if self.assistant_panel.maximumWidth() != width:
+            self.assistant_panel.setFixedWidth(width)
 
     def update_summary(self):
         connected = self.runtime.connected

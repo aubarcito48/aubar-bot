@@ -129,6 +129,24 @@ class DesktopLayoutTests(unittest.TestCase):
         QTest.keyClick(self.window.composer, Qt.Key.Key_Return)
         self.runtime.send.assert_called_once()
 
+    def test_wide_home_card_tracks_portrait_width_instead_of_stretching(self):
+        self.window.resize(1440, 900)
+        self.window.show()
+        self.app.processEvents()
+        image = QImage(172, 320, QImage.Format.Format_RGB32)
+        self.window.avatar.set_image(image)
+        self.window.fit_assistant_panel()
+        self.app.processEvents()
+        self.window.fit_assistant_panel()
+        self.app.processEvents()
+        panel = self.window.assistant_panel
+        image_width = self.window.avatar.item.sceneBoundingRect().width()
+        self.assertLess(panel.width()-image_width, 50)
+        self.assertGreater(self.window.avatar.item.sceneBoundingRect().height(),
+                           self.window.avatar.viewport().height()-25)
+        self.assertGreater(self.window.chat_panel.width(), panel.width())
+        self.assertEqual(self.window.avatar.item.pixmap().size(), image.size())
+
     def test_camera_entry_remains_opt_in_and_reports_errors_in_summary(self):
         with patch('pc.aubar_control.services.vision.recognition.Registry', return_value=SimpleNamespace(people=[])):
             self.window.nav_buttons['Cámara'].click()

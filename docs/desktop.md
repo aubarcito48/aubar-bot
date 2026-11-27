@@ -30,7 +30,10 @@ siendo temporal: cerrar la aplicación no lo guarda. Las páginas de configuraci
 se desplazan verticalmente cuando no entra todo su contenido.
 
 El retrato se ajusta proporcionalmente al espacio disponible, conserva la escena
-original y permite reducir su tamaño al 60–100 %. Se puede arrastrar y volver a
+original y permite reducir su tamaño al 60–100 %. Su tarjeta adapta el ancho al
+retrato para evitar franjas laterales grandes y dar el espacio restante al chat.
+En ventanas pequeñas se mantiene un ancho mínimo para los controles de voz.
+Se puede arrastrar y volver a
 centrar desde Ajustes. El modo mascota mantiene sus controles mediante clic derecho.
 Al volver al escritorio se recuperan la sección y el borrador anteriores.
 
