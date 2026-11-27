@@ -28,6 +28,8 @@ portfolio, YouTube y el puente de WhatsApp.
 
 ## Tecnologías y propósito
 
+Las ideas pendientes de domótica, WhatsApp, mensajes de voz en casa, modelos dentro del ESP32 y conexiones locales de respaldo están registradas en el [plan futuro de autonomía y hogar](docs/plan-futuro-autonomia-y-hogar.md).
+
 ### Cámara y personas registradas
 
 El panel Qt incluye una función opcional de **reconocimiento facial local** con OpenCV, YuNet y SFace. Permite registrar personas mediante fotos e iniciar la cámara desde un botón. Una detección sostenida sin identificar puede generar aviso en pantalla, sonido de sistema y señal roja de cinco segundos en el RGB del ESP32 con firmware actualizado. Una coincidencia sostenida con una persona registrada puede generar una señal verde de cinco segundos, sin alarma sonora; el rojo tiene prioridad. Verde no significa que toda la escena sea segura. La cámara arranca apagada y los datos del registro quedan fuera de Git.
