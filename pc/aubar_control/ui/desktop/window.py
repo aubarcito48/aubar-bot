@@ -1,14 +1,14 @@
-"""Aubar's Qt workspace: two docks, conversation and a movable portrait."""
+"""Aubar desktop: warm identity, persistent conversation and sidebar navigation."""
 import html
 import time
 
 from PySide6.QtCore import Qt, QTimer, QSettings, Signal, QPoint
 from PySide6.QtGui import QAction, QColor, QFont, QImage, QPainter, QPixmap, QTextCursor
 from PySide6.QtWidgets import (
-    QApplication, QMainWindow, QWidget, QDockWidget, QVBoxLayout, QHBoxLayout,
+    QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
     QLabel, QPushButton, QToolButton, QComboBox, QCheckBox, QSlider, QTextBrowser,
     QPlainTextEdit, QMenu, QGraphicsView, QGraphicsScene, QGraphicsPixmapItem,
-    QGraphicsItem, QFrame, QSizePolicy, QToolBar, QScrollArea,
+    QGraphicsItem, QFrame, QSizePolicy, QScrollArea, QStackedWidget, QButtonGroup,
 )
 
 from ...models.avatar.catalog import EXPRESSIONS, ANIMATIONS
@@ -17,7 +17,7 @@ from ...services.recognition.voice_commands import VoiceAction
 from ...services.desktop.runtime import DesktopRuntime
 
 
-from .theme import STYLE, load_fonts
+from .theme import STYLE, ASSETS, load_fonts
 
 
 
@@ -151,14 +151,13 @@ class AubarWindow(QMainWindow):
         self.setWindowTitle('Aubar · Tu asistente personal')
         self.resize(1280, 860)
         self.setMinimumSize(820, 650)
-        self.setDockOptions(QMainWindow.DockOption.AnimatedDocks | QMainWindow.DockOption.AllowNestedDocks)
         load_fonts()
         self.setStyleSheet(STYLE)
         self._build_workspace()
         self._build_connections()
         self._build_devices()
         self._build_chat()
-        self._build_toolbar()
+        self._build_navigation()
         self.mascot = MascotWindow()
         self.mascot.restoreRequested.connect(self.restore_workspace)
         self.mascot.listeningRequested.connect(self.auto.setChecked)
@@ -192,45 +191,61 @@ class AubarWindow(QMainWindow):
         button.clicked.connect(callback)
         return button
 
-    def dock(self, name, key, area):
-        dock = QDockWidget(name, self)
-        dock.setObjectName(key)
-        dock.setAllowedAreas(Qt.DockWidgetArea.AllDockWidgetAreas)
-        dock.setFeatures(QDockWidget.DockWidgetFeature.DockWidgetClosable |
-                         QDockWidget.DockWidgetFeature.DockWidgetMovable |
-                         QDockWidget.DockWidgetFeature.DockWidgetFloatable)
+    def page(self, key, title):
         body = QWidget()
         body.setObjectName('dockBody')
         layout = QVBoxLayout(body)
-        layout.setContentsMargins(16, 12, 16, 12)
-        layout.setSpacing(10)
-        dock.setWidget(body)
-        self.addDockWidget(area, dock)
-        return dock, body, layout
+        layout.setContentsMargins(28, 24, 28, 24)
+        layout.setSpacing(12)
+        heading = QLabel(title)
+        heading.setObjectName('pageHeading')
+        layout.addWidget(heading)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setWidget(body)
+        self.pages[key] = scroll
+        self.stack.addWidget(scroll)
+        return body, layout
 
     def _build_workspace(self):
         workspace = QWidget()
         workspace.setObjectName('workspace')
-        layout = QVBoxLayout(workspace)
-        layout.setContentsMargins(24, 12, 24, 12)
-        row = QHBoxLayout()
+        shell = QHBoxLayout(workspace)
+        shell.setContentsMargins(0, 0, 0, 0)
+        shell.setSpacing(0)
+        self.sidebar = QWidget()
+        self.sidebar.setObjectName('sidebar')
+        self.sidebar.setFixedWidth(190)
+        self.sidebar_layout = QVBoxLayout(self.sidebar)
+        self.sidebar_layout.setContentsMargins(16, 20, 16, 16)
+        self.sidebar_layout.setSpacing(8)
+        shell.addWidget(self.sidebar)
+        self.stack = QStackedWidget()
+        shell.addWidget(self.stack, 1)
+        self.pages = {}
+        self.home = QWidget()
+        self.home_layout = QVBoxLayout(self.home)
+        self.home_layout.setContentsMargins(28, 22, 28, 22)
+        self.home_layout.setSpacing(14)
+        heading = QLabel('Hola, Nahuel')
+        heading.setObjectName('heading')
+        self.home_layout.addWidget(heading)
+        self.home_layout.addWidget(self.label('¿Qué hacemos hoy?'))
         self.state = QLabel('Listo para conversar')
         self.state.setObjectName('state')
-        row.addWidget(self.state)
-        row.addStretch()
-        row.addWidget(self.button('Centrar avatar', lambda: self.avatar.center_avatar()))
-        layout.addLayout(row)
+        self.home_layout.addWidget(self.state)
         self.avatar = AvatarView()
-        layout.addWidget(self.avatar, 1)
-        self.avatar_hint = self.label('Arrastrá a Aubar para moverlo. Plegá los paneles para darle más espacio.')
+        self.home_layout.addWidget(self.avatar, 1)
+        self.avatar_hint = self.label('Aubar · Tu asistente personal')
         self.avatar_hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        layout.addWidget(self.avatar_hint)
+        self.home_layout.addWidget(self.avatar_hint)
+        self.pages['Inicio'] = self.home
+        self.stack.addWidget(self.home)
+        self.chat_page, self.chat_page_layout = self.page('Conversación', 'Conversación')
         self.setCentralWidget(workspace)
 
     def _build_connections(self):
-        self.connections_dock, body, layout = self.dock('Conexiones', 'connectionsDock', Qt.DockWidgetArea.LeftDockWidgetArea)
-        body.setMinimumWidth(210)
-        body.setMaximumWidth(420)
+        body, layout = self.page('Conexiones', 'Conexiones')
         layout.addWidget(self.label('Conversación e información', True))
         self.config_label = self.label('Leyendo configuración local…')
         layout.addWidget(self.config_label)
@@ -257,9 +272,7 @@ class AubarWindow(QMainWindow):
         layout.addWidget(self.label('Próximamente: correo.'))
 
     def _build_devices(self):
-        self.devices_dock, body, layout = self.dock('Dispositivos y actuación', 'devicesDock', Qt.DockWidgetArea.RightDockWidgetArea)
-        body.setMinimumWidth(220)
-        body.setMaximumWidth(420)
+        body, layout = self.page('Dispositivos', 'Dispositivos')
         layout.addWidget(self.label('ESP32 · opcional', True))
         self.ports = QComboBox()
         self.ports.setAccessibleName('Puerto del ESP32')
@@ -284,6 +297,8 @@ class AubarWindow(QMainWindow):
         self.mic_level = self.label('Micrófono desactivado')
         layout.addWidget(self.mic_level)
         layout.addWidget(self.button('Buscar dispositivos', self.runtime.scan))
+        layout.addStretch()
+        body, layout = self.page('Ajustes', 'Ajustes')
         layout.addWidget(self.label('Voz · Kokoro / Onyx', True))
         self.voice = QCheckBox('Escuchar las respuestas')
         self.voice.setChecked(True)
@@ -312,13 +327,19 @@ class AubarWindow(QMainWindow):
         self.zoom.valueChanged.connect(lambda value: self.avatar.item.setScale(value/100))
         layout.addWidget(self.zoom)
         layout.addStretch()
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setWidget(body)
-        self.devices_dock.setWidget(scroll)
+        layout.addWidget(self.button('Centrar avatar', self.reset_layout))
+        layout.addWidget(self.button('Modo mascota', self.show_mascot))
 
     def _build_chat(self):
-        self.chat_dock, body, layout = self.dock('Conversación', 'chatDock', Qt.DockWidgetArea.BottomDockWidgetArea)
+        self.chat_panel = QFrame()
+        self.chat_panel.setObjectName('card')
+        layout = QVBoxLayout(self.chat_panel)
+        layout.setContentsMargins(18, 16, 18, 16)
+        layout.setSpacing(12)
+        title = QLabel('Conversación')
+        title.setObjectName('pageHeading')
+        layout.addWidget(title)
+        self.chat_page_layout.addWidget(self.chat_panel, 1)
         self.chat = QTextBrowser()
         self.chat.setObjectName('conversationHistory')
         self.chat.setAccessibleName('Conversación con Aubar')
@@ -350,24 +371,48 @@ class AubarWindow(QMainWindow):
         self.actions_button.setMenu(menu)
         row.addWidget(self.actions_button)
         layout.addLayout(row)
-        self.append('Aubar', 'Hola, Nahuel. Podés escribirme o activar el micrófono. Mis conexiones se configuran en el panel izquierdo.')
+        self.append('Aubar', 'Hola, Nahuel. Podés escribirme o activar el micrófono. Mis conexiones se configuran desde el menú lateral.')
 
-    def _build_toolbar(self):
-        toolbar = QToolBar('Espacio de trabajo', self)
-        toolbar.setObjectName('workspaceToolbar')
-        toolbar.setMovable(False)
-        self.addToolBar(toolbar)
-        brand = QLabel('Aubar')
-        brand.setObjectName('brand')
-        toolbar.addWidget(brand)
-        for dock in (self.connections_dock, self.devices_dock, self.chat_dock):
-            toolbar.addAction(dock.toggleViewAction())
-        spacer = QWidget()
-        spacer.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
-        toolbar.addWidget(spacer)
-        toolbar.addAction('Restaurar diseño', self.reset_layout)
-        toolbar.addAction('Modo mascota', self.show_mascot)
-        toolbar.addAction('Cámara', self.open_vision)
+    def _build_navigation(self):
+        logo = QLabel()
+        pixmap = QPixmap(str(ASSETS / 'aubar-logo.webp'))
+        # The source has generous transparent margins; crop to its visible artwork.
+        logo.setPixmap(pixmap.copy(95, 170, 315, 160).scaled(
+            145, 80, Qt.AspectRatioMode.KeepAspectRatio,
+            Qt.TransformationMode.SmoothTransformation))
+        logo.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.sidebar_layout.addWidget(logo)
+        subtitle = self.label('Tu asistente personal')
+        subtitle.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.sidebar_layout.addWidget(subtitle)
+        self.sidebar_layout.addSpacing(20)
+        self.navigation = QButtonGroup(self)
+        self.nav_buttons = {}
+        for key in ('Inicio', 'Conversación', 'Cámara', 'Dispositivos', 'Conexiones'):
+            button = self.button(key, self.open_vision if key == 'Cámara' else
+                                 lambda checked=False, name=key: self.navigate(name))
+            button.setObjectName('nav')
+            if key != 'Cámara':
+                button.setCheckable(True)
+                self.navigation.addButton(button)
+            self.nav_buttons[key] = button
+            self.sidebar_layout.addWidget(button)
+        self.sidebar_layout.addStretch()
+        self.sidebar_device = self.label('ESP32 desconectado')
+        self.sidebar_layout.addWidget(self.sidebar_device)
+        settings = self.button('Ajustes', lambda: self.navigate('Ajustes'))
+        settings.setObjectName('nav')
+        settings.setCheckable(True)
+        self.navigation.addButton(settings)
+        self.nav_buttons['Ajustes'] = settings
+        self.sidebar_layout.addWidget(settings)
+        self.navigate('Inicio')
+
+    def navigate(self, name):
+        self.stack.setCurrentWidget(self.pages[name])
+        self.nav_buttons[name].setChecked(True)
+        if name == 'Conversación':
+            self.composer.setFocus()
 
     def open_vision(self):
         if self.vision_dialog is None:
@@ -402,25 +447,14 @@ class AubarWindow(QMainWindow):
 
     def _restore_layout(self):
         geometry = self.settings.value('geometry')
-        state = self.settings.value('layout')
         if geometry:
             self.restoreGeometry(geometry)
-        if state:
-            self.restoreState(state)
-        else:
-            self.resizeDocks([self.connections_dock, self.devices_dock], [245, 265], Qt.Orientation.Horizontal)
-            self.resizeDocks([self.chat_dock], [245], Qt.Orientation.Vertical)
+        # Legacy dock state deliberately does not apply to sidebar pages.
+        self.navigate('Inicio')
 
     def reset_layout(self):
-        for dock, area in ((self.connections_dock, Qt.DockWidgetArea.LeftDockWidgetArea),
-                           (self.devices_dock, Qt.DockWidgetArea.RightDockWidgetArea),
-                           (self.chat_dock, Qt.DockWidgetArea.BottomDockWidgetArea)):
-            dock.setFloating(False)
-            self.addDockWidget(area, dock)
-            dock.show()
-        self.resizeDocks([self.connections_dock, self.devices_dock], [245, 265], Qt.Orientation.Horizontal)
-        self.resizeDocks([self.chat_dock], [245], Qt.Orientation.Vertical)
         self.avatar.center_avatar()
+        self.navigate('Inicio')
 
     def show_mascot(self):
         if self.player is None:
@@ -446,7 +480,7 @@ class AubarWindow(QMainWindow):
         self.chat.moveCursor(QTextCursor.MoveOperation.End)
 
     def prompt(self, text):
-        self.chat_dock.show()
+        self.navigate('Conversación')
         self.composer.setPlainText(text)
         self.composer.setFocus()
         self.composer.moveCursor(QTextCursor.MoveOperation.End)
@@ -605,7 +639,7 @@ class AubarWindow(QMainWindow):
             if self.vision_dialog is not None:
                 self.vision_dialog.shutdown()
             self.settings.setValue('geometry', self.saveGeometry())
-            self.settings.setValue('layout', self.saveState())
+            self.settings.setValue('desktopLayoutVersion', 2)
             self.mascot.hide()
             self.mascot.deleteLater()
             self.runtime.close()
