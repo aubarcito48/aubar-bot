@@ -24,7 +24,10 @@ class UsbControl {
       if (result == UsbParseResult::Incomplete) continue;
       if (result == UsbParseResult::Valid) {
         controller.apply(command(), now);
-        if(command().type==UsbCommandType::Alert && alert_) alert_->set(command().alertRed,now);
+        if(command().type==UsbCommandType::Alert && alert_) {
+          alertHeld_=!alert_->setColor(command().alertRed?AlertColor::Red:
+            command().alertGreen?AlertColor::Green:AlertColor::Off,now);
+        }
       }
       makeResponse(result, controller);
       flush(port);
@@ -68,7 +71,8 @@ class UsbControl {
       const auto& cmd = command();
       switch (cmd.type) {
         case UsbCommandType::Alert:
-          if(alert_) snprintf(response_,sizeof(response_),"OK APPLIED ALERT %s\n",cmd.alertRed?"red":"off");
+          if(alertHeld_) snprintf(response_,sizeof(response_),"OK ALERT HELD red\n");
+          else if(alert_) snprintf(response_,sizeof(response_),"OK APPLIED ALERT %s\n",cmd.alertRed?"red":cmd.alertGreen?"green":"off");
           else snprintf(response_,sizeof(response_),"ERR UNKNOWN_COMMAND\n");
           break;
         case UsbCommandType::Speech:
@@ -123,4 +127,5 @@ class UsbControl {
   int txCapacity_ = 0;
   const PortraitDiagnostics* portrait_=nullptr;
   AlertState* alert_=nullptr;
+  bool alertHeld_=false;
 };

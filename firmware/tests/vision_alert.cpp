@@ -49,4 +49,18 @@ int main() {
   assert(send("ALERT red\n",6001)=="OK APPLIED ALERT red\n");
   assert(controller.speaking(6001));
   assert(send("PING\n",6002)=="OK PONG 4\n");
+  assert(send("ALERT green\n",6003)=="OK ALERT HELD red\n");
+  assert(alert.color()==AlertColor::Red);
+  alert.update(11001);
+  assert(send("ALERT green\n",11002)=="OK APPLIED ALERT green\n");
+  assert(alert.color()==AlertColor::Green);
+  writeIndicatorLed(alert.color());
+  assert(testLedOrder==LED_COLOR_ORDER_RGB && testLedRed==0 && testLedGreen==48 && testLedBlue==0);
+  assert(send("ALERT red\n",11003)=="OK APPLIED ALERT red\n");
+  assert(alert.color()==AlertColor::Red);
+  assert(send("ALERT off\n",11004)=="OK APPLIED ALERT off\n");
+  assert(send("ALERT green extra\n",11005)=="ERR INVALID_ARGUMENT\n");
+  assert(send("ALERT green\n",12000)=="OK APPLIED ALERT green\n");
+  alert.update(16999); assert(alert.color()==AlertColor::Green);
+  alert.update(17000); assert(alert.color()==AlertColor::Off);
 }

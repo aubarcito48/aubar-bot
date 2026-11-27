@@ -19,6 +19,7 @@ struct UsbCommand {
   bool speaking = false;
   bool speechSmile = false;
   bool alertRed = false;
+  bool alertGreen = false;
 };
 
 class UsbProtocol {
@@ -81,6 +82,7 @@ class UsbProtocol {
       parsed.type = UsbCommandType::Alert;
       if (!argument) return UsbParseResult::InvalidArgument;
       if (strcmp(argument,"red")==0) parsed.alertRed=true;
+      else if (strcmp(argument,"green")==0) parsed.alertGreen=true;
       else if (strcmp(argument,"off")!=0) return UsbParseResult::InvalidArgument;
     } else if (strcmp(buffer_, "STATUS") == 0) {
       if (argument) return UsbParseResult::InvalidArgument;

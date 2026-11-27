@@ -10,7 +10,7 @@ static AvatarController controller;
 static PortraitPlayer portrait;
 static UsbControl usb;
 static AlertState alert;
-static bool ledRed=false;
+static AlertColor ledColor=AlertColor::Off;
 constexpr int EXPRESSION_BUTTON_PIN=0;
 static uint16_t scanline[LCD_WIDTH];
 
@@ -36,9 +36,9 @@ void loop() {
   // Apply USB commands before selecting the next displayed portrait.
   usb.poll(Serial,controller,now);
   alert.update(now);
-  if(ledRed!=alert.active()) {
-    ledRed=alert.active();
-    writeAlertLed(ledRed);
+  if(ledColor!=alert.color()) {
+    ledColor=alert.color();
+    writeIndicatorLed(ledColor);
   }
   const uint32_t started=micros();
   if(portrait.render(now,controller)) {
