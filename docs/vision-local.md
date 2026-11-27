@@ -1,6 +1,6 @@
 # Cámara y reconocimiento facial local
 
-Primera versión de prueba de Aubar Bot para comparar rostros visibles con un registro que el usuario prepara mediante fotos. Se ejecuta en la PC con Python, OpenCV, YuNet y SFace. La placa ESP32 muestra el avatar y, con el firmware actualizado, una señal luminosa roja.
+Primera versión de prueba de Aubar Bot para comparar rostros visibles con un registro que el usuario prepara mediante fotos. Se ejecuta en la PC con Python, OpenCV, YuNet y SFace. La placa ESP32 muestra el avatar y, con el firmware actualizado, señales rojas y verdes.
 
 ## Iniciar
 
@@ -27,11 +27,13 @@ La función está integrada en el panel Qt predeterminado, no en el panel antigu
 3. Usar fotos nítidas con buena iluminación y pequeñas variaciones de pose. Las fotos que no superan la revisión se rechazan; si falla una del lote, ese lote no se guarda. Agregar más fotos con el mismo nombre amplía el registro existente.
 4. Pulsar **Iniciar cámara**. El índice inicial es `0`; probar otro si hay más de una cámara. Si otra aplicación está usándola o Windows deniega acceso, se mostrará el error.
 5. Comprobar las etiquetas de coincidencia antes de habilitar avisos. El cuadro verde significa similitud con un registro, no identidad confirmada. Rojo significa sin identificar; amarillo, rostro no evaluable o coincidencia ambigua.
-6. Activar **Activar avisos** para recibir una señal cuando se sostenga una detección sin identificar. Con el registro vacío no se puede activar la vigilancia.
+6. Activar **Activar señales** para recibir rojo cuando se sostenga una detección sin identificar y verde ante una coincidencia sostenida con una persona registrada. Con el registro vacío no se puede activar la vigilancia.
 7. En el mismo panel, elegir el puerto del ESP32 y pulsar **Conectar ESP32**; se prioriza el dispositivo USB identificado como ESP32 frente a COM1. El estado de conexión aparece debajo. Usar **Probar aviso y LED rojo** para comprobar la ruta de señal sin simular una intrusión. Requiere sonido de sistema habilitado; la señal roja requiere ESP32 conectado y firmware compatible. El botón de prueba no necesita fotos registradas ni vigilancia activada.
 8. Pulsar **Detener cámara** para liberar el dispositivo. Cerrar el panel solicita la parada; cerrar Aubar también detiene la captura. Durante la parada no se inicia otra sesión de cámara.
 
 Para eliminar una persona, seleccionar su entrada y pulsar **Eliminar registro**. Si la cámara está activa se detiene automáticamente. Después de agregar o eliminar registros, pulsar **Iniciar cámara** para usar la lista actualizada.
+
+**Probar LED verde** permite comprobar la señal positiva sin cámara ni registro. Es una prueba manual, no una verificación de identidad. Si hay un rojo activo se conserva hasta su expiración; para probar verde, esperar esos cinco segundos o detener la señal desde el protocolo.
 
 ## Señales y reglas
 
@@ -40,6 +42,9 @@ Para eliminar una persona, seleccionar su entrada y pulsar **Eliminar registro**
 - Se agrega un mensaje al panel de cámara y a la conversación, y se reproduce el sonido de sistema de la PC. No se envían mensajes remotos.
 - Si el ESP32 está conectado, se encola `ALERT red` en el mismo worker USB que usa Aubar. El firmware confirma la orden lógica y enciende el WS2812B RGB de GPIO38 con brillo moderado durante cinco segundos. El apagado ocurre en la placa, incluso si se desconecta USB después de recibir la orden.
 - La señal no modifica expresiones, miradas ni el ciclo de habla. El firmware anterior puede rechazar la extensión; la PC informa que hace falta actualizarlo y conserva sus propios avisos.
+- El verde indica una coincidencia sostenida con un registro: exige al menos cinco observaciones y dos segundos de continuidad de la misma identidad. Tiene su propia pausa global de treinta segundos entre señales y no reproduce sonido de alarma.
+- Si aparece otro rostro sin identificar, ambiguo o no evaluable en la misma imagen, no se genera verde. La ausencia de rostros tampoco genera verde. Estas reglas sólo consideran las caras observadas; no certifican la seguridad del lugar.
+- Tanto verde como rojo se apagan automáticamente a los cinco segundos. El rojo reemplaza inmediatamente al verde; el verde no reemplaza un rojo activo ni se reenvía automáticamente después. La placa responde `OK ALERT HELD red` si conserva el rojo.
 - El controlador fija explícitamente el orden de canales **RGB** del LED de esta placa. El orden GRB predeterminado de Arduino ESP32-S3 producía verde al pedir rojo, según la prueba física del usuario. La confirmación USB valida la recepción de la orden; el color se comprueba observando la placa.
 - La ausencia de rostros no confirma una habitación vacía: una persona de espaldas o fuera de cuadro puede no detectarse. Esta primera versión no incluye un detector de cuerpos completos.
 
@@ -61,7 +66,7 @@ Puede fallar con cambios de iluminación, desenfoque, oclusiones, movimiento, ro
 
 ## Firmware y verificación
 
-Compilar y cargar según las instrucciones del [README](../readme.md#preparar-una-placa-nueva). El comando opcional admite sólo `ALERT red` y `ALERT off`; `PING` conserva la versión 4 por compatibilidad.
+Compilar y cargar según las instrucciones del [README](../readme.md#preparar-una-placa-nueva). El comando opcional admite `ALERT red`, `ALERT green` y `ALERT off`; `PING` conserva la versión 4 por compatibilidad. Una placa con la extensión antigua puede admitir rojo pero rechazar verde; Aubar informa que requiere actualizarla sin cortar la conexión.
 
 Pruebas de Python (con las dependencias de visión instaladas y modelos preparados):
 

@@ -45,6 +45,8 @@ Cámara real índice 0: doce fotogramas recibidos a 640 × 480, con un rostro de
 
 ## Referencias
 
+Ampliación posterior solicitada por Nahuel: señal verde para coincidencias registradas sostenidas. Conserva dos segundos y cinco observaciones, exige continuidad de identidad y suprime verde ante cualquier rostro observado sin identificar, ambiguo o no evaluable. Señales de cinco segundos con prioridad roja en firmware. Pruebas ampliadas: 112 casos de Python aprobados y prueba C++17 de canales RGB, expiración y prioridad ejecutada. Los ensayos manuales siguen separados de las detecciones reales.
+
 - [Tutorial de detección y comparación facial de OpenCV](https://docs.opencv.org/4.x/d0/dd4/tutorial_dnn_face.html).
 - [YuNet](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet), MIT.
 - [SFace](https://github.com/opencv/opencv_zoo/tree/main/models/face_recognition_sface), Apache-2.0 según los avisos distribuidos por OpenCV Zoo.
