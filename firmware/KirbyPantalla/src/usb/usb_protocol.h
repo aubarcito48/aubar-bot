@@ -3,7 +3,7 @@
 #include <string.h>
 #include "../animation/animation_data.h"
 
-enum class UsbCommandType { Ping, Status, Expression, Look, Mode, Animation, Portrait, Speech };
+enum class UsbCommandType { Ping, Status, Expression, Look, Mode, Animation, Portrait, Speech, Alert };
 enum class UsbLook { Left, Center, Right };
 enum class UsbMode { Manual, Auto };
 enum class UsbParseResult { Incomplete, Valid, Empty, UnknownCommand, InvalidArgument,
@@ -18,6 +18,7 @@ struct UsbCommand {
   bool hasLook = false;
   bool speaking = false;
   bool speechSmile = false;
+  bool alertRed = false;
 };
 
 class UsbProtocol {
@@ -75,6 +76,11 @@ class UsbProtocol {
       if (!argument) return UsbParseResult::InvalidArgument;
       if (strcmp(argument,"on")==0) parsed.speaking=true;
       else if (strcmp(argument,"smile")==0) { parsed.speaking=true; parsed.speechSmile=true; }
+      else if (strcmp(argument,"off")!=0) return UsbParseResult::InvalidArgument;
+    } else if (strcmp(buffer_, "ALERT") == 0) {
+      parsed.type = UsbCommandType::Alert;
+      if (!argument) return UsbParseResult::InvalidArgument;
+      if (strcmp(argument,"red")==0) parsed.alertRed=true;
       else if (strcmp(argument,"off")!=0) return UsbParseResult::InvalidArgument;
     } else if (strcmp(buffer_, "STATUS") == 0) {
       if (argument) return UsbParseResult::InvalidArgument;

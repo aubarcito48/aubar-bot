@@ -33,6 +33,7 @@ class DeviceSession:
         self.version: int | None = None
         self.speech_supported = None
         self.smile_supported = None
+        self.alert_supported = None
 
     @property
     def connected(self) -> bool:
@@ -44,6 +45,7 @@ class DeviceSession:
         self.version = None
         self.speech_supported = None
         self.smile_supported = None
+        self.alert_supported = None
         if connection is not None:
             try:
                 connection.close()
@@ -130,6 +132,27 @@ class DeviceSession:
         if smiling:
             self.smile_supported = True
         return True
+
+    def set_alert(self, red=True) -> bool:
+        """Optional extension; a red pulse expires on the device after 5 seconds."""
+        if not self.connected:
+            raise DeviceError('Primero conectá el ESP32 para usar la señal roja.')
+        if self.alert_supported is False:
+            return False
+        message = 'ALERT ' + ('red' if red else 'off')
+        try:
+            self._serial.write((message+'\n').encode('ascii'))
+            reply = self._readline(time.monotonic()+self._timeout)
+            if reply == 'ERR UNKNOWN_COMMAND':
+                self.alert_supported = False
+                return False
+            if reply != 'OK APPLIED '+message:
+                raise DeviceError('El ESP32 no confirmó la señal luminosa.')
+            self.alert_supported = True
+            return True
+        except (DeviceError, serial.SerialException, OSError) as error:
+            self.close()
+            raise DeviceError('No se confirmó la señal roja. El aviso de PC sigue disponible; reconectá el ESP32.') from error
 
     def apply_action(self, action) -> DeviceStatus:
         message = encode_action(action)

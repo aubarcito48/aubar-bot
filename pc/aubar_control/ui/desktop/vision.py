@@ -17,6 +17,14 @@ class VisionDialog(QDialog):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setWindowTitle('Aubar · Cámara y personas registradas')
+        self.setStyleSheet('''
+            QDialog { background:#101925; color:#e8edf3; }
+            QLabel, QCheckBox { color:#e8edf3; }
+            QLineEdit, QSpinBox, QDoubleSpinBox, QListWidget {
+                background:#162131; color:#e8edf3; border:1px solid #425b73;
+                padding:5px; selection-background-color:#386b76;
+            }
+        ''')
         self.resize(760, 840)
         self.monitor = None
         self.task = None
@@ -29,9 +37,11 @@ class VisionDialog(QDialog):
         row = QHBoxLayout()
         row.addWidget(QLabel('Índice de cámara'))
         self.camera_index = QSpinBox(); self.camera_index.setRange(0,9)
+        self.camera_index.setMaximumWidth(60)
         self.camera_index.setAccessibleName('Índice de cámara'); row.addWidget(self.camera_index)
         row.addWidget(QLabel('Umbral de coincidencia'))
         self.threshold = QDoubleSpinBox(); self.threshold.setRange(.35,.85); self.threshold.setSingleStep(.01); self.threshold.setValue(.45)
+        self.threshold.setMaximumWidth(80)
         self.threshold.setAccessibleName('Umbral de coincidencia facial')
         self.threshold.setToolTip('Similitud coseno, no porcentaje de confianza. Más alto exige mayor similitud.')
         row.addWidget(self.threshold)
@@ -56,6 +66,8 @@ class VisionDialog(QDialog):
                          'Las fotos originales no se copian. No se graba video ni se envían imágenes a internet.')
         privacy.setWordWrap(True); layout.addWidget(privacy)
         self.history = QListWidget(); self.history.setMaximumHeight(110); self.history.setAccessibleName('Avisos de cámara'); layout.addWidget(self.history)
+        test_button = QPushButton('Probar aviso y LED rojo')
+        test_button.clicked.connect(self.test_alert); layout.addWidget(test_button)
         self.timer = QTimer(self); self.timer.setInterval(100); self.timer.timeout.connect(self.poll); self.timer.start()
         self.refresh_people()
 
@@ -161,6 +173,10 @@ class VisionDialog(QDialog):
     def add_notice(self, text):
         self.history.insertItem(0, time.strftime('%H:%M:%S') + ' · ' + text)
         while self.history.count() > 20: self.history.takeItem(20)
+
+    def test_alert(self):
+        text = 'Prueba manual de aviso. No corresponde a una detección de cámara.'
+        self.add_notice(text); QApplication.beep(); self.alertRaised.emit(text)
 
     def shutdown(self):
         if self.shutting_down: return

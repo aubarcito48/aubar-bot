@@ -495,7 +495,10 @@ class AubarWindow(QMainWindow):
         self.runtime.select(VoiceAction(kind, identifier, label))
 
     def _event(self, kind, value):
-        if kind in ('user', 'assistant'):
+        if kind == 'camera_led':
+            if self.vision_dialog is not None:
+                self.vision_dialog.add_notice(value)
+        elif kind in ('user', 'assistant'):
             self.append('Vos' if kind == 'user' else 'Aubar', value)
         elif kind == 'clear':
             self.chat.clear()

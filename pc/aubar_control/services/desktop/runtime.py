@@ -111,6 +111,12 @@ class DesktopRuntime:
         self.pending_visual = None
         self._job('disconnect', self.serial, self.session.close)
 
+    def camera_alert(self):
+        if self.connected:
+            self._job('camera_alert', self.serial, self.session.set_alert)
+        else:
+            self.emit('camera_led', 'Señal roja no enviada: ESP32 desconectado. El aviso de PC está activo.')
+
     def select(self, action):
         self.emit('visual', action)
         if self.connected:
@@ -287,7 +293,10 @@ class DesktopRuntime:
                 self.emit('voice_rejected', (result.text, result.message))
 
     def _complete(self, kind, result, context):
-        if kind == 'reply':
+        if kind == 'camera_alert':
+            self.emit('camera_led', 'ESP32: señal roja confirmada por 5 segundos.' if result else
+                      'El firmware conectado no admite la señal roja. Actualizalo; el aviso de PC sigue activo.')
+        elif kind == 'reply':
             reply = normalize_reply(result)
             if self.conversation.commit(context, reply.text):
                 self.last_reply = reply
@@ -341,7 +350,7 @@ class DesktopRuntime:
             try:
                 result = future.result()
                 # Device lifecycle and microphone cleanup must finish across cancellation.
-                if epoch == self.revision or kind in ('connect', 'disconnect', 'ports', 'inputs', 'auto_finish'):
+                if epoch == self.revision or kind in ('connect', 'disconnect', 'ports', 'inputs', 'auto_finish', 'camera_alert'):
                     self._complete(kind, result, context)
                 elif kind in ('record_start', 'record_finish'):
                     self.capture.cancel()

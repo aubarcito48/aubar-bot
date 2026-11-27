@@ -57,7 +57,7 @@ class AvatarController {
       case UsbCommandType::Speech:
         speechSmile_=command.speechSmile;
         speaking_=command.speaking; speechAt_=now; break;
-      case UsbCommandType::Ping: case UsbCommandType::Status: case UsbCommandType::Portrait: break;
+      case UsbCommandType::Ping: case UsbCommandType::Status: case UsbCommandType::Portrait: case UsbCommandType::Alert: break;
       case UsbCommandType::Animation:
         if (command.animation>=AvatarAnimationId::Count) break;
         enterManual(); startAnimation(command.animation,now); break;

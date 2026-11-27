@@ -4,11 +4,13 @@
 #include "../avatar/avatar_data.h"
 #include "../avatar/avatar_controller.h"
 #include "../portrait/portrait_diagnostics.h"
+#include "../alerts/alert_state.h"
 
 class UsbControl {
  public:
   const UsbCommand& command() const { return protocol_.command(); }
   void setPortraitDiagnostics(const PortraitDiagnostics* diagnostics) { portrait_=diagnostics; }
+  void setAlertState(AlertState* alert) { alert_=alert; }
 
   // Stream-like interface also permits testing with a bounded fake serial port.
   // Apply one typed command before acknowledging it. The animation loop still
@@ -20,7 +22,10 @@ class UsbControl {
     for (size_t budget = 0; budget < 128 && port.available() > 0; ++budget) {
       const UsbParseResult result = protocol_.feed(static_cast<char>(port.read()));
       if (result == UsbParseResult::Incomplete) continue;
-      if (result == UsbParseResult::Valid) controller.apply(command(), now);
+      if (result == UsbParseResult::Valid) {
+        controller.apply(command(), now);
+        if(command().type==UsbCommandType::Alert && alert_) alert_->set(command().alertRed,now);
+      }
       makeResponse(result, controller);
       flush(port);
       return result == UsbParseResult::Valid;
@@ -62,6 +67,10 @@ class UsbControl {
     else {
       const auto& cmd = command();
       switch (cmd.type) {
+        case UsbCommandType::Alert:
+          if(alert_) snprintf(response_,sizeof(response_),"OK APPLIED ALERT %s\n",cmd.alertRed?"red":"off");
+          else snprintf(response_,sizeof(response_),"ERR UNKNOWN_COMMAND\n");
+          break;
         case UsbCommandType::Speech:
           snprintf(response_,sizeof(response_),"OK APPLIED SPEECH %s\n",cmd.speechSmile?"smile":cmd.speaking?"on":"off"); break;
         case UsbCommandType::Ping:
@@ -113,4 +122,5 @@ class UsbControl {
   size_t sent_ = 0;
   int txCapacity_ = 0;
   const PortraitDiagnostics* portrait_=nullptr;
+  AlertState* alert_=nullptr;
 };
