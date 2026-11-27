@@ -26,6 +26,14 @@ Asistente de escritorio con ESP32-S3, retrato animado, reconocimiento local con
 Whisper small y voz Kokoro/Onyx. Integra conversaciones con Groq, consultas al
 portfolio, YouTube y el puente de WhatsApp.
 
+### Nuevo escritorio
+
+La interfaz predeterminada usa **Python + PySide6/Qt**, con el logo propio de
+Aubar, paleta crema y gris cálido, acentos azules y las fuentes del portfolio:
+Fraunces, Geist y JetBrains Mono. Conserva el fondo original del avatar animado.
+Inicio reúne retrato, voz y chat; el menú lateral organiza las demás funciones.
+Ver [pantallas, uso y verificación del rediseño](docs/desktop.md).
+
 ## Tecnologías y propósito
 
 Las ideas pendientes de domótica, WhatsApp, mensajes de voz en casa, modelos dentro del ESP32 y conexiones locales de respaldo están registradas en el [plan futuro de autonomía y hogar](docs/plan-futuro-autonomia-y-hogar.md).
@@ -40,7 +48,7 @@ Preparar el módulo con `.\tools\start_control.ps1 -Vision`. Ver [instalación, 
 
 | Tecnología | Para qué se usa |
 | --- | --- |
-| Python y Tkinter | Panel de escritorio, micrófono e integraciones. |
+| Python y PySide6/Qt | Interfaz de escritorio predeterminada, micrófono e integraciones. Tkinter queda en la versión `--legacy`. |
 | Whisper small | Reconocimiento local de voz en CPU; reemplaza a Vosk. |
 | Kokoro/Onyx (`am_onyx`) | Voz local; reemplaza a la voz Dora. |
 | Groq | Generación del texto de las respuestas, mediante internet y una clave propia. |
@@ -58,7 +66,7 @@ locales: una elección de gesto no ejecuta una función.
 Esta guía está orientada a **Windows y PowerShell**. No se presenta como una
 instalación verificada en Linux o macOS.
 
-- Git y Python 3.11 o superior con `pip`, `venv` y Tkinter.
+- Git y Python 3.11 o superior con `pip` y `venv`. Tkinter solo para la versión antigua.
 - Micrófono para hablar y parlantes o auriculares para escuchar.
 - Internet para la primera descarga de dependencias y modelos. Los modelos
   ocupan cientos de MB adicionales al repositorio.
@@ -228,7 +236,7 @@ una partición predeterminada pequeña no alcanza para el banco de imágenes.
 
 | Problema | Qué revisar |
 | --- | --- |
-| No abre el panel | Ejecutá el lanzador desde PowerShell para ver el error. Comprobá Python, Tkinter y conexión para la primera preparación. |
+| No abre el panel | Ejecutá el lanzador desde PowerShell para ver el error. Comprobá Python, PySide6 y conexión para la primera preparación. |
 | No reconoce la voz | Esperá la preparación de Whisper, elegí el micrófono y revisá los permisos de aplicaciones de escritorio en Windows. |
 | No se escucha | Revisá el dispositivo de salida, volumen y activación de voz en el panel. |
 | Groq no responde | Revisá tu clave, conexión y límites del proveedor. No compartas `.env` al pedir ayuda. |

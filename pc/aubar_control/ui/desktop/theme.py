@@ -1,5 +1,6 @@
 """Warm desktop identity, with the portfolio's fonts bundled for offline use."""
-from PySide6.QtGui import QFontDatabase
+from PySide6.QtCore import Qt, QRectF, QPointF
+from PySide6.QtGui import QFontDatabase, QIcon, QPainter, QPainterPath, QPen, QPixmap, QColor
 from ...paths import PROJECT_ROOT
 
 ASSETS = PROJECT_ROOT / 'assets' / 'desktop'
@@ -12,6 +13,52 @@ def load_fonts():
         for name in ('fraunces', 'geist', 'jetbrains-mono'):
             QFontDatabase.addApplicationFont(str(ASSETS / (name + '.ttf')))
         _loaded = True
+
+
+def navigation_icon(name):
+    """Small original line icons, rendered by Qt without extra dependencies."""
+    pixmap = QPixmap(44, 44)
+    pixmap.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(pixmap)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    painter.scale(2, 2)
+    painter.setPen(QPen(QColor('#465b6b'), 1.5, Qt.PenStyle.SolidLine,
+                        Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+    if name == 'Inicio':
+        path = QPainterPath(QPointF(2, 10))
+        for x, y in ((11, 2), (20, 10), (17, 10), (17, 20), (5, 20), (5, 10)):
+            path.lineTo(x, y)
+        painter.drawPath(path)
+        painter.drawRect(QRectF(9, 14, 4, 6))
+    elif name == 'Conversación':
+        painter.drawRoundedRect(QRectF(2, 3, 18, 13), 4, 4)
+        painter.drawLine(7, 16, 5, 20)
+        painter.drawLine(5, 20, 12, 16)
+    elif name == 'Cámara':
+        painter.drawRoundedRect(QRectF(2, 6, 18, 13), 3, 3)
+        painter.drawEllipse(QRectF(8, 9, 6, 6))
+        painter.drawLine(7, 6, 9, 3)
+        painter.drawLine(9, 3, 14, 3)
+        painter.drawLine(14, 3, 16, 6)
+    elif name == 'Dispositivos':
+        painter.drawRoundedRect(QRectF(6, 6, 10, 10), 2, 2)
+        for position in (8, 14):
+            painter.drawLine(position, 2, position, 6)
+            painter.drawLine(position, 16, position, 20)
+            painter.drawLine(2, position, 6, position)
+            painter.drawLine(16, position, 20, position)
+    elif name == 'Conexiones':
+        painter.drawEllipse(QRectF(2, 8, 5, 5))
+        painter.drawEllipse(QRectF(15, 2, 5, 5))
+        painter.drawEllipse(QRectF(15, 15, 5, 5))
+        painter.drawLine(7, 10, 15, 5)
+        painter.drawLine(7, 11, 15, 17)
+    else:
+        for y, x in ((5, 8), (11, 15), (17, 6)):
+            painter.drawLine(2, y, 20, y)
+            painter.drawEllipse(QRectF(x-2, y-2, 4, 4))
+    painter.end()
+    return QIcon(pixmap)
 
 
 STYLE = """

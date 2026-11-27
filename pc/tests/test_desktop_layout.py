@@ -8,6 +8,8 @@ from unittest.mock import Mock, patch
 from PySide6.QtCore import QSettings
 from PySide6.QtWidgets import QApplication
 from PySide6.QtGui import QImage
+from PySide6.QtTest import QTest
+from PySide6.QtCore import Qt
 from pc.aubar_control.ui.desktop.window import AubarWindow
 
 
@@ -116,6 +118,38 @@ class DesktopLayoutTests(unittest.TestCase):
         self.assertLessEqual(bounds.height(), avatar.viewport().height())
         # Qt expands the painted bounds by half a pixel for smooth sampling.
         self.assertAlmostEqual(bounds.width()/bounds.height(), 172/320, delta=.003)
+
+    def test_enter_sends_and_shift_enter_keeps_multiline_draft(self):
+        self.window.navigate('Conversación')
+        self.window.composer.setPlainText('Primera línea')
+        self.window.composer.moveCursor(self.window.composer.textCursor().MoveOperation.End)
+        QTest.keyClick(self.window.composer, Qt.Key.Key_Return, Qt.KeyboardModifier.ShiftModifier)
+        self.runtime.send.assert_not_called()
+        self.assertIn('\n', self.window.composer.toPlainText())
+        QTest.keyClick(self.window.composer, Qt.Key.Key_Return)
+        self.runtime.send.assert_called_once()
+
+    def test_camera_entry_remains_opt_in_and_reports_errors_in_summary(self):
+        with patch('pc.aubar_control.services.vision.recognition.Registry', return_value=SimpleNamespace(people=[])):
+            self.window.nav_buttons['Cámara'].click()
+        panel = self.window.vision_dialog
+        self.assertIsNone(panel.monitor)
+        self.window.update_summary()
+        self.assertEqual(self.window.summary_labels['Cámara'].text(), 'Apagada')
+        panel.capture_state = 'Error'
+        self.window.update_summary()
+        self.assertEqual(self.window.summary_labels['Cámara'].text(), 'Error')
+
+    def test_mascot_roundtrip_preserves_draft_and_page(self):
+        self.window.player = SimpleNamespace()
+        self.window.navigate('Conversación')
+        self.window.composer.setPlainText('Todavía escribiendo')
+        self.window.show_mascot()
+        self.assertTrue(self.window.mascot.isVisible())
+        self.window.mascot.restoreRequested.emit()
+        self.assertFalse(self.window.mascot.isVisible())
+        self.assertIs(self.window.stack.currentWidget(), self.window.pages['Conversación'])
+        self.assertEqual(self.window.composer.toPlainText(), 'Todavía escribiendo')
 
 
 if __name__ == '__main__':

@@ -2,13 +2,13 @@
 import html
 import time
 
-from PySide6.QtCore import Qt, QTimer, QSettings, Signal, QPoint
-from PySide6.QtGui import QAction, QColor, QFont, QImage, QPainter, QPixmap, QTextCursor
+from PySide6.QtCore import Qt, QTimer, QSettings, Signal, QSize
+from PySide6.QtGui import QFont, QImage, QPainter, QPixmap, QTextCursor, QIcon
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
     QLabel, QPushButton, QToolButton, QComboBox, QCheckBox, QSlider, QTextBrowser,
     QPlainTextEdit, QMenu, QGraphicsView, QGraphicsScene, QGraphicsPixmapItem,
-    QGraphicsItem, QFrame, QSizePolicy, QScrollArea, QStackedWidget, QButtonGroup,
+    QGraphicsItem, QFrame, QScrollArea, QStackedWidget, QButtonGroup,
 )
 
 from ...models.avatar.catalog import EXPRESSIONS, ANIMATIONS
@@ -17,7 +17,7 @@ from ...services.recognition.voice_commands import VoiceAction
 from ...services.desktop.runtime import DesktopRuntime
 
 
-from .theme import STYLE, ASSETS, load_fonts
+from .theme import STYLE, ASSETS, load_fonts, navigation_icon
 
 
 
@@ -256,6 +256,7 @@ class AubarWindow(QMainWindow):
         self.avatar_hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.assistant_layout.addWidget(self.avatar_hint)
         self.home_record = self.button('Hablar con Aubar', self.toggle_record, True)
+        self.home_record.setEnabled(False)
         self.assistant_layout.addWidget(self.home_record)
         self.home_mic = self.label('Micrófono desactivado')
         self.home_mic.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -431,6 +432,8 @@ class AubarWindow(QMainWindow):
             145, 80, Qt.AspectRatioMode.KeepAspectRatio,
             Qt.TransformationMode.SmoothTransformation))
         logo.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        logo.setAccessibleName('Logo de Aubar')
+        self.setWindowIcon(QIcon(pixmap.copy(195, 170, 110, 90)))
         self.sidebar_layout.addWidget(logo)
         subtitle = self.label('Tu asistente personal')
         subtitle.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -442,6 +445,8 @@ class AubarWindow(QMainWindow):
             button = self.button(key, self.open_vision if key == 'Cámara' else
                                  lambda checked=False, name=key: self.navigate(name))
             button.setObjectName('nav')
+            button.setIcon(navigation_icon(key))
+            button.setIconSize(QSize(22, 22))
             if key != 'Cámara':
                 button.setCheckable(True)
                 self.navigation.addButton(button)
@@ -452,6 +457,8 @@ class AubarWindow(QMainWindow):
         self.sidebar_layout.addWidget(self.sidebar_device)
         settings = self.button('Ajustes', lambda: self.navigate('Ajustes'))
         settings.setObjectName('nav')
+        settings.setIcon(navigation_icon('Ajustes'))
+        settings.setIconSize(QSize(22, 22))
         settings.setCheckable(True)
         self.navigation.addButton(settings)
         self.nav_buttons['Ajustes'] = settings
@@ -696,15 +703,15 @@ class AubarWindow(QMainWindow):
         self.sidebar_device.setText('ESP32 conectado' if connected else 'ESP32 desconectado')
         self.summary_labels['ESP32'].setText('Conectado · '+str(port) if connected else 'Desconectado')
         mic = ('Grabando' if self.runtime.recording else
-               'Escucha activa' if self.runtime.auto_ready else
+               'Escucha activa' if self.runtime.auto and self.runtime.auto_ready
+               and self.runtime.automatic.listening.is_set() else
                'Preparando escucha' if self.runtime.auto_starting else
                'Escucha en pausa' if self.runtime.auto else
                'Disponible' if self.inputs.count() else 'No disponible')
         self.summary_labels['Micrófono'].setText(mic)
-        self.home_mic.setText(self.mic_level.text())
+        self.home_mic.setText(mic if self.runtime.auto or self.runtime.recording else 'Micrófono desactivado')
         panel = self.vision_dialog
-        camera = ('Deteniendo' if panel and panel.stopping else
-                  'Activa' if panel and panel.monitor and panel.monitor.running else 'Apagada')
+        camera = panel.capture_state if panel else 'Apagada'
         self.summary_labels['Cámara'].setText(camera)
 
     def closeEvent(self, event):
@@ -725,7 +732,8 @@ def main():
     app = QApplication.instance() or QApplication([])
     app.setApplicationName('Aubar Desktop')
     app.setOrganizationName('Aubar')
-    app.setFont(QFont('Segoe UI', 10))
+    load_fonts()
+    app.setFont(QFont('Geist', 10))
     window = AubarWindow()
     window.show()
     return app.exec()
