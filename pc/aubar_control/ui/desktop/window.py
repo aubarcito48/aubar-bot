@@ -2,8 +2,8 @@
 import html
 import time
 
-from PySide6.QtCore import Qt, QTimer, QSettings, Signal, QSize
-from PySide6.QtGui import QFont, QImage, QPainter, QPixmap, QTextCursor, QIcon
+from PySide6.QtCore import Qt, QTimer, QSettings, Signal, QSize, QRectF
+from PySide6.QtGui import QFont, QImage, QPainter, QPixmap, QTextCursor, QIcon, QBrush, QTransform
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
     QLabel, QPushButton, QToolButton, QComboBox, QCheckBox, QSlider, QTextBrowser,
@@ -17,7 +17,7 @@ from ...services.recognition.voice_commands import VoiceAction
 from ...services.desktop.runtime import DesktopRuntime
 
 
-from .theme import STYLE, ASSETS, load_fonts, navigation_icon
+from .theme import STYLE, ASSETS, CARD_RADIUS, load_fonts, navigation_icon
 from .splitters import AdjustableSplitter
 
 
@@ -75,6 +75,22 @@ class AvatarView(QGraphicsView):
     def set_zoom(self, value):
         self.zoom = max(100, value) / 100
         self.center_avatar()
+
+    def paintEvent(self, event):
+        pixmap = self.item.pixmap()
+        if pixmap.isNull():
+            return
+        target = self.item.sceneBoundingRect()
+        visible = target.intersected(QRectF(self.viewport().rect()))
+        painter = QPainter(self.viewport())
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+        brush = QBrush(pixmap)
+        brush.setTransform(QTransform().translate(target.x(), target.y()).scale(
+            target.width()/pixmap.width(), target.height()/pixmap.height()))
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(brush)
+        painter.drawRoundedRect(visible, CARD_RADIUS, CARD_RADIUS)
 
 
 class MascotWindow(QWidget):

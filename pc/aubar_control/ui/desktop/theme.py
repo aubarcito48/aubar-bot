@@ -4,6 +4,7 @@ from PySide6.QtGui import QFontDatabase, QIcon, QPainter, QPainterPath, QPen, QP
 from ...paths import PROJECT_ROOT
 
 ASSETS = PROJECT_ROOT / 'assets' / 'desktop'
+CARD_RADIUS = 12
 _loaded = False
 
 
@@ -71,7 +72,7 @@ QLabel#pageHeading { font-family: 'Fraunces'; font-size: 26px; font-weight: 600;
 QLabel#section { font-weight: 600; margin-top: 12px; }
 QLabel#muted, QLabel#state { color: #62666a; }
 QLabel#technical { font-family: 'JetBrains Mono'; font-size: 12px; color: #555d65; }
-QFrame#card { background: #fcfaf7; border: 1px solid #d8d1c6; border-radius: 12px; }
+QFrame#card { background: #fcfaf7; border: 1px solid #d8d1c6; border-radius: CARD_RADIUSpx; }
 QTextBrowser#conversationHistory { border: 0; background: transparent; }
 QPushButton, QToolButton { background: #fcfaf7; border: 1px solid #c9c1b5;
     border-radius: 8px; padding: 10px 14px; }
@@ -100,4 +101,4 @@ QMenu::item { padding: 8px 20px; }
 QMenu::item:selected { background: #d4dfe8; }
 QPushButton:focus, QToolButton:focus, QComboBox:focus, QPlainTextEdit:focus,
 QLineEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus { border: 2px solid #48779e; }
-"""
+""".replace('CARD_RADIUS', str(CARD_RADIUS))
