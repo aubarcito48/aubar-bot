@@ -1,6 +1,7 @@
 #include <cassert>
 #include <string>
 #include "../KirbyPantalla/src/usb/usb_control.h"
+#include "../KirbyPantalla/src/alerts/alert_led.h"
 
 struct Port {
   std::string input, output;
@@ -13,6 +14,11 @@ struct Port {
 };
 
 int main() {
+  writeAlertLed(true);
+  assert(testLedPin==38 && testLedOrder==LED_COLOR_ORDER_RGB);
+  assert(testLedRed==48 && testLedGreen==0 && testLedBlue==0);
+  writeAlertLed(false);
+  assert(testLedRed==0 && testLedGreen==0 && testLedBlue==0);
   AlertState alert;
   AvatarController controller;
   controller.start(0);

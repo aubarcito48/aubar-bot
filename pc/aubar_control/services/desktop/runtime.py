@@ -294,7 +294,7 @@ class DesktopRuntime:
 
     def _complete(self, kind, result, context):
         if kind == 'camera_alert':
-            self.emit('camera_led', 'ESP32: señal roja confirmada por 5 segundos.' if result else
+            self.emit('camera_led', 'ESP32 confirmó la orden de luz roja por 5 segundos; verificá el color en la placa.' if result else
                       'El firmware conectado no admite la señal roja. Actualizalo; el aviso de PC sigue activo.')
         elif kind == 'reply':
             reply = normalize_reply(result)

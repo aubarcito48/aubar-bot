@@ -40,6 +40,7 @@ Para eliminar una persona, seleccionar su entrada y pulsar **Eliminar registro**
 - Se agrega un mensaje al panel de cámara y a la conversación, y se reproduce el sonido de sistema de la PC. No se envían mensajes remotos.
 - Si el ESP32 está conectado, se encola `ALERT red` en el mismo worker USB que usa Aubar. El firmware confirma la orden lógica y enciende el WS2812B RGB de GPIO38 con brillo moderado durante cinco segundos. El apagado ocurre en la placa, incluso si se desconecta USB después de recibir la orden.
 - La señal no modifica expresiones, miradas ni el ciclo de habla. El firmware anterior puede rechazar la extensión; la PC informa que hace falta actualizarlo y conserva sus propios avisos.
+- El controlador fija explícitamente el orden de canales **RGB** del LED de esta placa. El orden GRB predeterminado de Arduino ESP32-S3 producía verde al pedir rojo, según la prueba física del usuario. La confirmación USB valida la recepción de la orden; el color se comprueba observando la placa.
 - La ausencia de rostros no confirma una habitación vacía: una persona de espaldas o fuera de cuadro puede no detectarse. Esta primera versión no incluye un detector de cuerpos completos.
 
 El umbral inicial de similitud coseno es `0,45`, con margen de `0,05` entre identidades. Se puede ajustar con la cámara detenida. El valor no representa un porcentaje de confianza. La calibración con personas conocidas y no registradas debe hacerse en el lugar real; una coincidencia incorrecta puede ocultar una presencia y una falta de coincidencia puede generar un aviso innecesario.
@@ -68,7 +69,7 @@ Pruebas de Python (con las dependencias de visión instaladas y modelos preparad
 .\.venv\Scripts\python.exe -m unittest discover -s pc/tests -v
 ```
 
-`firmware/tests/vision_alert.cpp` verifica el parser real, los mensajes de respuesta, la expiración y el desborde de `millis`, además de que la señal no cambie la pose ni cancele el habla. Compilarlo y ejecutarlo con un compilador C++17 del sistema, incluyendo los headers relativos del repositorio.
+`firmware/tests/vision_alert.cpp` verifica el parser real, los mensajes de respuesta, la expiración y el desborde de `millis`, además de que la señal no cambie la pose ni cancele el habla. Compilarlo y ejecutarlo con un compilador C++17 del sistema, agregando `firmware/tests/stubs` al directorio de includes. El stub registra la llamada real del controlador para verificar GPIO38, orden RGB, canal rojo y apagado; no sustituye la comprobación física del color.
 
 Las pruebas sintéticas de descriptores y los chequeos de cámara no certifican precisión biométrica. La evaluación de coincidencias con el registro real y de los avisos audibles requiere la prueba del usuario.
 
