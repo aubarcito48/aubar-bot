@@ -28,7 +28,7 @@ La función está integrada en el panel Qt predeterminado, no en el panel antigu
 4. Pulsar **Iniciar cámara**. El índice inicial es `0`; probar otro si hay más de una cámara. Si otra aplicación está usándola o Windows deniega acceso, se mostrará el error.
 5. Comprobar las etiquetas de coincidencia antes de habilitar avisos. El cuadro verde significa similitud con un registro, no identidad confirmada. Rojo significa sin identificar; amarillo, rostro no evaluable o coincidencia ambigua.
 6. Activar **Activar avisos** para recibir una señal cuando se sostenga una detección sin identificar. Con el registro vacío no se puede activar la vigilancia.
-7. Usar **Probar aviso y LED rojo** para comprobar la ruta de señal sin simular una intrusión. Requiere sonido de sistema habilitado; la señal roja requiere ESP32 conectado y firmware compatible.
+7. En el mismo panel, elegir el puerto del ESP32 y pulsar **Conectar ESP32**; se prioriza el dispositivo USB identificado como ESP32 frente a COM1. El estado de conexión aparece debajo. Usar **Probar aviso y LED rojo** para comprobar la ruta de señal sin simular una intrusión. Requiere sonido de sistema habilitado; la señal roja requiere ESP32 conectado y firmware compatible. El botón de prueba no necesita fotos registradas ni vigilancia activada.
 8. Pulsar **Detener cámara** para liberar el dispositivo. Cerrar el panel solicita la parada; cerrar Aubar también detiene la captura. Durante la parada no se inicia otra sesión de cámara.
 
 Para eliminar una persona, seleccionar su entrada y pulsar **Eliminar registro**. Si la cámara está activa se detiene automáticamente. Después de agregar o eliminar registros, pulsar **Iniciar cámara** para usar la lista actualizada.

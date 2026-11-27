@@ -63,6 +63,19 @@ class PanelTests(unittest.TestCase):
         self.assertFalse(self.panel.camera_index.isEnabled())
         self.assertFalse(self.panel.start_button.isEnabled())
 
+    def test_esp32_selector_prefers_usb_device_and_emits_connection_request(self):
+        ports = [('COM1','Serial COM1',False),('COM3','ESP32 COM3',True)]
+        self.panel.set_device_state(False, None, ports)
+        self.assertEqual(self.panel.device_port.currentData(), 'COM3')
+        callback = Mock(); self.panel.deviceConnectRequested.connect(callback)
+        self.panel.device_connect.click()
+        callback.assert_called_once_with('COM3')
+        self.panel.set_device_state(True, 'COM3', ports, supported=True)
+        self.assertIn('conectado en COM3', self.panel.device_status.text())
+        self.assertFalse(self.panel.device_connect.isEnabled())
+        self.panel.set_device_state(True, 'COM3', ports, supported=False)
+        self.assertIn('actualizarse', self.panel.device_status.text())
+
     def test_enrollment_waits_for_camera_release_before_writing_registry(self):
         monitor = Mock(running=True, events=Queue(), frames=Queue())
         self.panel.monitor = monitor

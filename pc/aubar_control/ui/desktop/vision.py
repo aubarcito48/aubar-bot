@@ -7,12 +7,13 @@ from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtGui import QImage, QPixmap
 from PySide6.QtWidgets import (
     QApplication, QDialog, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
-    QSpinBox, QDoubleSpinBox, QCheckBox, QLineEdit, QListWidget, QFileDialog,
+    QSpinBox, QDoubleSpinBox, QCheckBox, QLineEdit, QListWidget, QFileDialog, QComboBox,
 )
 
 
 class VisionDialog(QDialog):
     alertRaised = Signal(str)
+    deviceConnectRequested = Signal(str)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -30,6 +31,7 @@ class VisionDialog(QDialog):
         self.task = None
         self.pending_registration = None
         self.stopping = False
+        self.device_ports = ()
         self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix='aubar-enrollment')
         self.shutting_down = False
         layout = QVBoxLayout(self)
@@ -53,7 +55,7 @@ class VisionDialog(QDialog):
         self.armed = QCheckBox('Activar avisos: pantalla, sonido y LED rojo si el ESP32 es compatible')
         self.armed.setEnabled(False); self.armed.toggled.connect(self.set_armed); layout.addWidget(self.armed)
         self.preview = QLabel('Cámara apagada'); self.preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.preview.setMinimumSize(320,240); self.preview.setMaximumHeight(360)
+        self.preview.setMinimumSize(320,240); self.preview.setMaximumHeight(300)
         self.preview.setStyleSheet('background:#080d16; border:1px solid #425b73;')
         layout.addWidget(self.preview, 1)
         self.status = QLabel('La cámara se enciende sólo al pulsar Iniciar.'); self.status.setWordWrap(True); layout.addWidget(self.status)
@@ -69,12 +71,51 @@ class VisionDialog(QDialog):
         privacy = QLabel('Los nombres y descriptores se guardan en data/vision/people.json, sin cifrado. '
                          'Las fotos originales no se copian. No se graba video ni se envían imágenes a internet.')
         privacy.setWordWrap(True); layout.addWidget(privacy)
+        row = QHBoxLayout()
+        self.device_port = QComboBox(); self.device_port.setAccessibleName('Puerto del ESP32 para la señal roja')
+        row.addWidget(self.device_port, 1)
+        self.device_connect = QPushButton('Conectar ESP32')
+        self.device_connect.clicked.connect(self.connect_device); row.addWidget(self.device_connect)
+        layout.addLayout(row)
+        self.device_status = QLabel('ESP32 desconectado: el aviso de PC funciona, pero el LED necesita conexión.')
+        self.device_status.setWordWrap(True); layout.addWidget(self.device_status)
         self.history = QListWidget(); self.history.setMaximumHeight(110); self.history.setAccessibleName('Avisos de cámara'); layout.addWidget(self.history)
         test_button = QPushButton('Probar aviso y LED rojo')
         test_button.clicked.connect(self.test_alert); layout.addWidget(test_button)
         self.timer = QTimer(self); self.timer.setInterval(100); self.timer.timeout.connect(self.poll); self.timer.start()
         self.refresh_people()
         self.update_controls()
+
+    def set_device_state(self, connected, port, ports=(), *, busy=False, supported=None):
+        ports = tuple(ports)
+        if ports != self.device_ports:
+            selected = self.device_port.currentData()
+            self.device_ports = ports
+            self.device_port.clear()
+            for device, label, preferred in ports:
+                self.device_port.addItem(label, device)
+            index = self.device_port.findData(selected)
+            if index < 0:
+                index = next((i for i, item in enumerate(ports) if item[2]), 0)
+            self.device_port.setCurrentIndex(index)
+        if connected and port:
+            index = self.device_port.findData(port)
+            if index >= 0: self.device_port.setCurrentIndex(index)
+        self.device_port.setEnabled(not connected and not busy)
+        self.device_connect.setEnabled(not connected and not busy and self.device_port.count() > 0)
+        text = ('ESP32 conectado en ' + str(port) + '. ' +
+                ('Este firmware no admite la señal roja; necesita actualizarse.' if supported is False else
+                 'Podés probar el aviso y el LED rojo.')) if connected else (
+                 'Conectando ESP32…' if busy else
+                 'ESP32 desconectado: el aviso de PC funciona, pero el LED necesita conexión.')
+        self.device_status.setText(text)
+
+    def connect_device(self):
+        port = self.device_port.currentData()
+        if port:
+            self.device_connect.setEnabled(False)
+            self.device_status.setText('Conectando ESP32…')
+            self.deviceConnectRequested.emit(port)
 
     def refresh_people(self):
         self.people.clear()

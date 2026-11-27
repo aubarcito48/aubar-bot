@@ -404,8 +404,20 @@ class AubarWindow(QMainWindow):
             from .vision import VisionDialog
             self.vision_dialog = VisionDialog(self)
             self.vision_dialog.alertRaised.connect(self.camera_alert)
+            self.vision_dialog.deviceConnectRequested.connect(self.runtime.connect)
+        self.update_vision_device()
         self.vision_dialog.show()
         self.vision_dialog.raise_()
+
+    def update_vision_device(self):
+        if self.vision_dialog is not None:
+            ports = [(self.ports.itemData(i), self.ports.itemText(i),
+                      bool(self.ports.itemData(i, Qt.ItemDataRole.UserRole+1)))
+                     for i in range(self.ports.count())]
+            self.vision_dialog.set_device_state(
+                self.runtime.connected, self.runtime.session.port, ports,
+                busy='connect' in self.runtime.jobs,
+                supported=self.runtime.session.alert_supported)
 
     def camera_alert(self, message):
         self.append('Cámara', message)
@@ -537,7 +549,11 @@ class AubarWindow(QMainWindow):
             combo.clear()
             for item in value:
                 combo.addItem(item.label, item.device if kind == 'ports' else item.index)
+                if kind == 'ports':
+                    combo.setItemData(combo.count()-1, item.is_esp32, Qt.ItemDataRole.UserRole+1)
             index = combo.findData(selected)
+            if index < 0 and kind == 'ports':
+                index = next((i for i, item in enumerate(value) if item.is_esp32), 0)
             if index < 0 and kind == 'inputs':
                 index = next((i for i, item in enumerate(value) if item.is_default), 0)
             combo.setCurrentIndex(max(0, index))
@@ -592,6 +608,7 @@ class AubarWindow(QMainWindow):
             self.auto.blockSignals(False)
         self.mic_level.setText('Escucha automática activa' if self.runtime.auto else 'Grabando…' if self.runtime.recording else 'Micrófono desactivado')
         self._update_mascot_status()
+        self.update_vision_device()
         if self.player:
             try:
                 data = self.player.render()
