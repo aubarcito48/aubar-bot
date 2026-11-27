@@ -49,16 +49,20 @@ class AvatarView(QGraphicsView):
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self._centered = False
-        self.item.setScale(1.2)
+        self.zoom = 1.0
+        self.setMinimumSize(180, 200)
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
         self.setSceneRect(0, 0, max(1, self.viewport().width()), max(1, self.viewport().height()))
-        if not self._centered:
-            self.center_avatar()
+        self.center_avatar()
 
     def center_avatar(self):
         bounds = self.item.boundingRect()
+        if bounds.width() and bounds.height():
+            scale = min(max(1, self.viewport().width()-16)/bounds.width(),
+                        max(1, self.viewport().height()-16)/bounds.height())
+            self.item.setScale(scale * self.zoom)
         self.item.setPos(max(0, (self.viewport().width()-bounds.width()*self.item.scale())/2),
                          max(0, (self.viewport().height()-bounds.height()*self.item.scale())/2))
 
@@ -67,6 +71,10 @@ class AvatarView(QGraphicsView):
         if not self._centered:
             self.center_avatar()
             self._centered = True
+
+    def set_zoom(self, value):
+        self.zoom = value / 100
+        self.center_avatar()
 
 
 class MascotWindow(QWidget):
@@ -88,7 +96,7 @@ class MascotWindow(QWidget):
         self.status_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.status_label.setWordWrap(True)
         self.status_label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-        self.status_label.setStyleSheet('background: #162131; color: #73dccb; border: 1px solid #3b5069; border-radius: 7px; padding: 5px; font-size: 12px;')
+        self.status_label.setStyleSheet('background: #f6f3ed; color: #365f80; border: 1px solid #c9c1b5; border-radius: 7px; padding: 5px; font-family: Geist; font-size: 12px;')
         self.set_status('Micrófono desactivado')
 
     def set_status(self, text, *, hold=0):
@@ -235,10 +243,47 @@ class AubarWindow(QMainWindow):
         self.state.setObjectName('state')
         self.home_layout.addWidget(self.state)
         self.avatar = AvatarView()
-        self.home_layout.addWidget(self.avatar, 1)
+        self.home_content = QHBoxLayout()
+        self.home_content.setSpacing(22)
+        self.assistant_panel = QFrame()
+        self.assistant_panel.setObjectName('card')
+        self.assistant_panel.setMinimumWidth(220)
+        self.assistant_layout = QVBoxLayout(self.assistant_panel)
+        self.assistant_layout.setContentsMargins(14, 14, 14, 14)
+        self.assistant_layout.setSpacing(10)
+        self.assistant_layout.addWidget(self.avatar, 1)
         self.avatar_hint = self.label('Aubar · Tu asistente personal')
         self.avatar_hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.home_layout.addWidget(self.avatar_hint)
+        self.assistant_layout.addWidget(self.avatar_hint)
+        self.home_record = self.button('Hablar con Aubar', self.toggle_record, True)
+        self.assistant_layout.addWidget(self.home_record)
+        self.home_mic = self.label('Micrófono desactivado')
+        self.home_mic.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.assistant_layout.addWidget(self.home_mic)
+        self.home_content.addWidget(self.assistant_panel, 2)
+        self.home_layout.addLayout(self.home_content, 1)
+        status_row = QHBoxLayout()
+        status_row.setSpacing(12)
+        self.summary_labels = {}
+        for title, detail in (('ESP32', 'Desconectado'), ('Micrófono', 'Sin seleccionar'), ('Cámara', 'Apagada')):
+            card = QFrame()
+            card.setObjectName('card')
+            box = QVBoxLayout(card)
+            box.setContentsMargins(14, 10, 14, 10)
+            name = QLabel(title)
+            name.setStyleSheet('font-weight: 600;')
+            box.addWidget(name)
+            detail_label = self.label(detail)
+            if title == 'ESP32':
+                detail_label.setObjectName('technical')
+            box.addWidget(detail_label)
+            self.summary_labels[title] = detail_label
+            status_row.addWidget(card, 1)
+        self.home_layout.addLayout(status_row)
+        footer = QHBoxLayout()
+        footer.addWidget(self.button('Abrir cámara', self.open_vision))
+        footer.addWidget(self.label('La cámara se activa solo cuando vos lo indicás.'), 1)
+        self.home_layout.addLayout(footer)
         self.pages['Inicio'] = self.home
         self.stack.addWidget(self.home)
         self.chat_page, self.chat_page_layout = self.page('Conversación', 'Conversación')
@@ -321,10 +366,11 @@ class AubarWindow(QMainWindow):
         layout.addWidget(self.expressions)
         layout.addWidget(self.button('Mostrar gesto', self.select_expression))
         self.zoom = QSlider(Qt.Orientation.Horizontal)
-        self.zoom.setRange(60, 220)
-        self.zoom.setValue(120)
+        self.zoom.setRange(60, 100)
+        self.zoom.setValue(100)
         self.zoom.setAccessibleName('Tamaño del avatar')
-        self.zoom.valueChanged.connect(lambda value: self.avatar.item.setScale(value/100))
+        self.zoom.valueChanged.connect(self.avatar.set_zoom)
+        layout.addWidget(self.label('Tamaño del retrato · 60–100 % del espacio disponible'))
         layout.addWidget(self.zoom)
         layout.addStretch()
         layout.addWidget(self.button('Centrar avatar', self.reset_layout))
@@ -350,14 +396,18 @@ class AubarWindow(QMainWindow):
         self.composer = Composer()
         self.composer.setObjectName('messageComposer')
         self.composer.setAccessibleName('Mensaje para Aubar')
-        self.composer.setPlaceholderText('Escribile a Aubar… Enter para enviar · Shift+Enter para otra línea')
+        self.composer.setPlaceholderText('Escribile a Aubar…')
+        self.composer.setToolTip('Enter para enviar · Shift+Enter para otra línea')
         self.composer.setMaximumHeight(70)
         self.composer.sendRequested.connect(self.send)
         row.addWidget(self.composer, 1)
         self.send_button = self.button('Enviar', self.send, True)
         self.send_button.setObjectName('primary')
         row.addWidget(self.send_button)
-        row.addWidget(self.button('Cancelar', self.runtime.cancel))
+        layout.addLayout(row)
+        actions_row = QHBoxLayout()
+        actions_row.addStretch()
+        actions_row.addWidget(self.button('Cancelar', self.runtime.cancel))
         self.actions_button = QToolButton()
         self.actions_button.setText('Acciones')
         self.actions_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
@@ -369,8 +419,8 @@ class AubarWindow(QMainWindow):
         menu.addSeparator()
         menu.addAction('Detener voz', self.runtime.stop_voice)
         self.actions_button.setMenu(menu)
-        row.addWidget(self.actions_button)
-        layout.addLayout(row)
+        actions_row.addWidget(self.actions_button)
+        layout.addLayout(actions_row)
         self.append('Aubar', 'Hola, Nahuel. Podés escribirme o activar el micrófono. Mis conexiones se configuran desde el menú lateral.')
 
     def _build_navigation(self):
@@ -409,6 +459,10 @@ class AubarWindow(QMainWindow):
         self.navigate('Inicio')
 
     def navigate(self, name):
+        if name == 'Inicio':
+            self.home_content.addWidget(self.chat_panel, 3)
+        elif name == 'Conversación':
+            self.chat_page_layout.addWidget(self.chat_panel, 1)
         self.stack.setCurrentWidget(self.pages[name])
         self.nav_buttons[name].setChecked(True)
         if name == 'Conversación':
@@ -525,6 +579,7 @@ class AubarWindow(QMainWindow):
             self.chat.clear()
         elif kind in ('status', 'error'):
             self.state.setText(value)
+            self.statusBar().showMessage(value, 10000)
             self.mascot.set_status(value, hold=8 if kind == 'error' else 3)
             if kind == 'error':
                 self.last_error = value
@@ -610,12 +665,15 @@ class AubarWindow(QMainWindow):
         self.disconnect_button.setEnabled(self.runtime.connected)
         self.record.setText('Terminar' if self.runtime.recording else 'Hablar')
         self.record.setEnabled(self.inputs.count() > 0 and (self.runtime.recording or not self.runtime.busy and not self.runtime.auto))
+        self.home_record.setText('Terminar grabación' if self.runtime.recording else 'Hablar con Aubar')
+        self.home_record.setEnabled(self.record.isEnabled())
         self.inputs.setEnabled(not self.runtime.recording and not self.runtime.auto)
         if self.auto.isChecked() != self.runtime.auto:
             self.auto.blockSignals(True)
             self.auto.setChecked(self.runtime.auto)
             self.auto.blockSignals(False)
         self.mic_level.setText('Escucha automática activa' if self.runtime.auto else 'Grabando…' if self.runtime.recording else 'Micrófono desactivado')
+        self.update_summary()
         self._update_mascot_status()
         self.update_vision_device()
         if self.player:
@@ -631,6 +689,23 @@ class AubarWindow(QMainWindow):
             except (ValueError, IndexError, KeyError):
                 self.state.setText('No se pudo reproducir el retrato. Revisá el banco de imágenes.')
                 self.player = None
+
+    def update_summary(self):
+        connected = self.runtime.connected
+        port = self.runtime.session.port
+        self.sidebar_device.setText('ESP32 conectado' if connected else 'ESP32 desconectado')
+        self.summary_labels['ESP32'].setText('Conectado · '+str(port) if connected else 'Desconectado')
+        mic = ('Grabando' if self.runtime.recording else
+               'Escucha activa' if self.runtime.auto_ready else
+               'Preparando escucha' if self.runtime.auto_starting else
+               'Escucha en pausa' if self.runtime.auto else
+               'Disponible' if self.inputs.count() else 'No disponible')
+        self.summary_labels['Micrófono'].setText(mic)
+        self.home_mic.setText(self.mic_level.text())
+        panel = self.vision_dialog
+        camera = ('Deteniendo' if panel and panel.stopping else
+                  'Activa' if panel and panel.monitor and panel.monitor.running else 'Apagada')
+        self.summary_labels['Cámara'].setText(camera)
 
     def closeEvent(self, event):
         if not self.closed:

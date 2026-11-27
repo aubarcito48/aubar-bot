@@ -25,6 +25,7 @@ QLabel#section { font-weight: 600; margin-top: 12px; }
 QLabel#muted, QLabel#state { color: #62666a; }
 QLabel#technical { font-family: 'JetBrains Mono'; font-size: 12px; color: #555d65; }
 QFrame#card { background: #fcfaf7; border: 1px solid #d8d1c6; border-radius: 12px; }
+QTextBrowser#conversationHistory { border: 0; background: transparent; }
 QPushButton, QToolButton { background: #fcfaf7; border: 1px solid #c9c1b5;
     border-radius: 8px; padding: 10px 14px; }
 QPushButton:hover, QToolButton:hover { background: #e4eaf0; border-color: #48779e; }
@@ -32,6 +33,7 @@ QPushButton#primary { background: #48779e; color: white; border-color: #48779e; 
 QPushButton#nav { text-align: left; background: transparent; border: 1px solid transparent; }
 QPushButton#nav:checked { background: #d4dfe8; color: #203f59; }
 QPushButton:disabled, QToolButton:disabled { color: #858583; background: #eeeae4; border-color: #ddd7ce; }
+QPushButton#primary:disabled { color: #858583; background: #eeeae4; border-color: #ddd7ce; }
 QLineEdit, QSpinBox, QDoubleSpinBox, QListWidget, QComboBox, QPlainTextEdit, QTextBrowser {
     background: #fcfaf7; color: #292c2d; border: 1px solid #c9c1b5;
     border-radius: 8px; padding: 8px; selection-background-color: #b7cede;

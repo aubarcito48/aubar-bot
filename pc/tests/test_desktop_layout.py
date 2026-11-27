@@ -7,6 +7,7 @@ from unittest.mock import Mock, patch
 
 from PySide6.QtCore import QSettings
 from PySide6.QtWidgets import QApplication
+from PySide6.QtGui import QImage
 from pc.aubar_control.ui.desktop.window import AubarWindow
 
 
@@ -66,6 +67,55 @@ class DesktopLayoutTests(unittest.TestCase):
         self.window.close()
         self.runtime.close.assert_called_once()
         self.assertEqual(self.settings.value('desktopLayoutVersion'), 2)
+
+    def test_home_and_conversation_share_one_live_chat(self):
+        panel = self.window.chat_panel
+        self.assertIs(panel.parentWidget(), self.window.home)
+        self.window.navigate('Conversación')
+        self.assertIs(panel.parentWidget(), self.window.chat_page)
+        self.window.append('Aubar', 'Respuesta nueva')
+        self.window.navigate('Inicio')
+        self.assertIs(panel.parentWidget(), self.window.home)
+        self.assertIn('Respuesta nueva', self.window.chat.toPlainText())
+
+    def test_home_microphone_uses_selected_input_and_stops_same_recording(self):
+        self.window.inputs.addItem('Micrófono de prueba', 7)
+        self.window.tick()
+        self.window.home_record.click()
+        self.runtime.start_recording.assert_called_once_with(7)
+        self.runtime.recording = True
+        self.window.tick()
+        self.window.home_record.click()
+        self.runtime.finish_recording.assert_called_once()
+        self.assertIn('Terminar', self.window.home_record.text())
+        self.runtime.recording = False
+        self.window.inputs.clear()
+        self.window.tick()
+        self.assertFalse(self.window.home_record.isEnabled())
+
+    def test_summary_uses_actual_device_state_and_camera_stays_off(self):
+        self.window.tick()
+        self.assertEqual(self.window.summary_labels['ESP32'].text(), 'Desconectado')
+        self.assertEqual(self.window.summary_labels['Cámara'].text(), 'Apagada')
+        self.runtime.connected = True
+        self.runtime.session.port = 'COM3'
+        self.window.tick()
+        self.assertEqual(self.window.summary_labels['ESP32'].text(), 'Conectado · COM3')
+        self.assertIsNone(self.window.vision_dialog)
+
+    def test_avatar_fits_preserving_original_image_at_small_window_size(self):
+        self.window.resize(820, 650)
+        self.window.show()
+        self.app.processEvents()
+        image = QImage(172, 320, QImage.Format.Format_RGB32)
+        self.window.avatar.set_image(image)
+        avatar = self.window.avatar
+        self.assertEqual(avatar.item.pixmap().size(), image.size())
+        bounds = avatar.item.sceneBoundingRect()
+        self.assertLessEqual(bounds.width(), avatar.viewport().width())
+        self.assertLessEqual(bounds.height(), avatar.viewport().height())
+        # Qt expands the painted bounds by half a pixel for smooth sampling.
+        self.assertAlmostEqual(bounds.width()/bounds.height(), 172/320, delta=.003)
 
 
 if __name__ == '__main__':
