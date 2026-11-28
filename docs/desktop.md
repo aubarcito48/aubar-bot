@@ -29,13 +29,12 @@ La conversación y el borrador se conservan al navegar. El historial continúa
 siendo temporal: cerrar la aplicación no lo guarda. Las páginas de configuración
 se desplazan verticalmente cuando no entra todo su contenido.
 
-El retrato ocupa el 100 % del ancho disponible y conserva sus proporciones. Si
-la imagen resulta más alta que la zona, se recorta su parte inferior en pantalla,
-conservando el archivo y la animación originales. Ajustes permite un zoom del
-100–160 % del ancho; no se reduce por debajo del ancho para evitar franjas.
+El retrato conserva el encuadre completo y sus proporciones originales: se ajusta
+al ancho y al alto disponibles sin recortar la escena. Ajustes permite reducirlo
+al 60–100 % del espacio disponible.
 La zona del personaje usa el
 fondo general de la aplicación, sin una tarjeta blanca alrededor de la imagen.
-La imagen permanece alineada para que arrastrarla no deje huecos laterales.
+La imagen queda centrada en el espacio disponible.
 El modo mascota mantiene sus controles mediante clic derecho.
 Al volver al escritorio se recuperan la sección y el borrador anteriores.
 
@@ -76,6 +75,26 @@ movibles se ignora; se conserva la geometría de ventana y se inicia en Inicio.
 
 ## Verificación y alcance
 
+### Arranque · 28 de noviembre de 2026
+
+El lanzador consulta las versiones instaladas mediante metadatos, sin importar
+Whisper, Kokoro y Qt solo para comprobar que están instalados. Los instaladores
+conservan las verificaciones SHA256 y guardan el resultado de archivos verificados
+en `.venv/aubar-verified-assets.json`. Si cambian la identidad, el tamaño, las fechas
+del archivo o el checksum esperado, se calcula nuevamente su SHA256. Si la caché
+falta, está dañada o no se puede escribir, se hace la verificación completa.
+
+Comparación local de los mismos pasos de preparación antes de crear la ventana:
+mediana de tres ejecuciones, 3,547 s antes y 1,758 s después (50,4 % menos).
+La comparación usó archivos ya presentes, caché de disco caliente y red bloqueada;
+no representa una medición completa del primer arranque en frío. Las verificaciones
+leían aproximadamente 923 MiB de modelos en cada lanzamiento anterior.
+
+Se aprobaron 22 pruebas de caché e interfaz (`test_asset_verification` y
+`test_desktop_layout`), además del análisis sintáctico de PowerShell. No se cambió
+el diseño, el banco del retrato ni la carga de los modelos durante su uso. Para
+aplicar el cambio al siguiente arranque, usar `tools/start_control.ps1`.
+
 Pruebas de navegación, borrador, envío, teclado, estados, ajuste proporcional,
 cámara optativa y regreso de mascota se encuentran en `pc/tests/test_desktop_layout.py`.
 También se ejecutó la suite existente de voz, actuación y visión.
@@ -91,3 +110,42 @@ el chat. Los estados de cámara distinguen inicio, actividad, parada y error.
 El cambio conserva DesktopRuntime, modelos, banco de animación y protocolo serie.
 La revisión de este rediseño no incluye una nueva prueba física del LED o de voz
 en la placa. Las limitaciones del reconocimiento siguen en [visión local](vision-local.md).
+
+La voz de escritorio reutiliza un proceso de Kokoro entre respuestas y lo libera
+tras 30 segundos sin solicitudes. Detener la voz o cerrar la aplicación termina
+el proceso; la siguiente respuesta vuelve a cargar el modelo. El estado cambia
+de «Preparando la voz…» a «Hablando…» al comenzar la reproducción, incluso cuando
+el retrato atraviesa una pausa de articulación.
+
+Medición local del 28/11/2026 con modelo real, frase «Hola, amigo. Todo bien.» y
+salida de audio simulada: primera síntesis 2,827 s; siguientes 0,693, 0,708 y
+0,693 s. Estos tiempos excluyen la respuesta del asistente y la reproducción;
+no representan el arranque completo de la aplicación.
+
+El pintado con esquinas redondeadas invalida explícitamente el viewport al
+recibir cada cuadro. Dibujar fuera del flujo de QGraphicsView sin invalidarlo
+dejaba la imagen detenida aunque el reproductor siguiera avanzando. La prueba
+de regresión entrega cuadros del mismo tamaño y verifica su pintado sin mover,
+redimensionar ni capturar la ventana para forzar una actualización.
+
+En una medición local de 5 segundos con el banco real y servicios simulados,
+antes se preparaban 104 cuadros pero solo ocurrían 4 repintados; después se
+observaron 118 repintados. El temporizador preciso mantiene intervalos de unos
+42 ms, cercanos a los 24 FPS del material. La medición excluye llamadas de red,
+reconocimiento y síntesis de voz.
+
+El escritorio mantiene ahora una espera animada desde el arranque, usando el
+movimiento vertical original (miradas, parpadeos y sonrisa). Sigue activa mientras
+se prepara una respuesta; las órdenes neutrales repetidas no reinician su reloj.
+El audio toma el control del retrato al comenzar a reproducirse. Al terminar o
+cancelarse, la espera regresa por su comienzo frontal y continúa moviéndose;
+los gestos explícitos, como dormir o mirar a un lado, se siguen respetando.
+El bucle superpone seis cuadros originales de salida y entrada para evitar un
+corte seco. Esta opción pertenece al escritorio; no cambia el firmware.
+
+Los enlaces del escritorio conservan el movimiento saliente durante la mezcla,
+usan una curva suave y parten de los píxeles visibles al interrumpirse. Repetir
+el mismo gesto no vuelve a iniciarlo. Las miradas cercanas del tramo vertical
+recorren sus cuadros originales a 24 FPS; al llegar no reproducen otra entrada.
+Entre tomas muy distintas sigue usándose una mezcla: puede mostrar doble contorno
+y necesita un puente específico para equivaler a un movimiento real continuo.

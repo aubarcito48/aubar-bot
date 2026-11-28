@@ -7,10 +7,10 @@ from unittest.mock import Mock, patch
 
 from PySide6.QtCore import QSettings
 from PySide6.QtWidgets import QApplication
-from PySide6.QtGui import QImage
+from PySide6.QtGui import QImage, QColor
 from PySide6.QtTest import QTest
 from PySide6.QtCore import Qt, QPoint
-from pc.aubar_control.ui.desktop.window import AubarWindow
+from pc.aubar_control.ui.desktop.window import AubarWindow, AvatarView
 
 
 class DesktopLayoutTests(unittest.TestCase):
@@ -105,7 +105,7 @@ class DesktopLayoutTests(unittest.TestCase):
         self.assertEqual(self.window.summary_labels['ESP32'].text(), 'Conectado · COM3')
         self.assertIsNone(self.window.vision_dialog)
 
-    def test_avatar_fills_width_without_distorting_original_image(self):
+    def test_avatar_preserves_complete_original_framing(self):
         self.window.resize(820, 650)
         self.window.show()
         self.app.processEvents()
@@ -114,18 +114,50 @@ class DesktopLayoutTests(unittest.TestCase):
         avatar = self.window.avatar
         self.assertEqual(avatar.item.pixmap().size(), image.size())
         bounds = avatar.item.sceneBoundingRect()
-        self.assertAlmostEqual(bounds.width(), avatar.viewport().width(), delta=1)
+        self.assertLessEqual(bounds.width(), avatar.viewport().width())
+        self.assertLessEqual(bounds.height(), avatar.viewport().height())
         # Qt expands the painted bounds by half a pixel for smooth sampling.
         self.assertAlmostEqual(bounds.width()/bounds.height(), 172/320, delta=.003)
         self.window.home_content.setSizes([440, 300])
         self.app.processEvents()
         bounds = avatar.item.sceneBoundingRect()
-        self.assertAlmostEqual(bounds.left(), 0, delta=1)
-        self.assertAlmostEqual(bounds.right(), avatar.viewport().width(), delta=1)
-        self.assertGreater(bounds.height(), avatar.viewport().height())
-        self.assertAlmostEqual(bounds.top(), 0, delta=1)
+        self.assertGreaterEqual(bounds.left(), 0)
+        self.assertLessEqual(bounds.right(), avatar.viewport().width())
+        self.assertLessEqual(bounds.height(), avatar.viewport().height())
+        self.assertGreaterEqual(bounds.top(), 0)
+        self.assertLessEqual(bounds.bottom(), avatar.viewport().height())
+        original_width = bounds.width()
         avatar.set_zoom(60)
-        self.assertGreaterEqual(avatar.item.sceneBoundingRect().width(), avatar.viewport().width()-1)
+        self.assertAlmostEqual(avatar.item.sceneBoundingRect().width(), original_width*.6, delta=1)
+
+    def test_successive_same_size_frames_are_painted_without_window_interaction(self):
+        class ObservedAvatar(AvatarView):
+            def __init__(self):
+                super().__init__()
+                self.painted = []
+
+            def paintEvent(self, event):
+                super().paintEvent(event)
+                if not self.item.pixmap().isNull():
+                    self.painted.append(self.item.pixmap().toImage().pixelColor(0, 0).name())
+
+        avatar = ObservedAvatar()
+        try:
+            avatar.resize(240, 400)
+            avatar.show()
+            QTest.qWait(100)
+            for red in range(20, 180, 20):
+                image = QImage(172, 320, QImage.Format.Format_RGB32)
+                color = QColor(red, 40, 60)
+                image.fill(color)
+                avatar.set_image(image)
+                # Let the event loop paint naturally; grabbing the widget or
+                # resizing it would force a repaint and conceal the regression.
+                QTest.qWait(70)
+                self.assertIn(color.name(), avatar.painted)
+        finally:
+            avatar.close()
+            avatar.deleteLater()
 
     def test_enter_sends_and_shift_enter_keeps_multiline_draft(self):
         self.window.navigate('Conversación')

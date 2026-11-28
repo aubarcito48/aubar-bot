@@ -1,4 +1,4 @@
-"""One hidden worker per request: local synthesis/playback, killed on stop.
+"""Local synthesis/playback helper; optionally reused until idle or stopped.
 
 Only JSON is written to stdout. No network, shell commands or audio files.
 """
@@ -16,7 +16,7 @@ from pc.aubar_control.models.avatar.speech_motion import speech_motion
 from pc.aubar_control.services.speech.spoken_text import spoken_text
 
 
-def execute(request):
+def execute(request, engine_cache=None):
     if not isinstance(request,dict) or request.get('action') not in ('voices','speak'):
         return {'ok':False,'code':'INVALID_REQUEST'}
     if any(not (MODEL_DIR/name).is_file() or (MODEL_DIR/name).stat().st_size!=size
@@ -48,7 +48,11 @@ def execute(request):
         return {'ok':False,'code':'DEPENDENCY_MISSING'}
     # Model/tokenizer libraries may log; stdout must remain a single JSON result.
     with redirect_stdout(sys.stderr):
-        engine=Kokoro(str(MODEL_DIR/ASSETS[0][0]),str(MODEL_DIR/ASSETS[1][0]))
+        engine = engine_cache.get('engine') if engine_cache is not None else None
+        if engine is None:
+            engine = Kokoro(str(MODEL_DIR/ASSETS[0][0]),str(MODEL_DIR/ASSETS[1][0]))
+            if engine_cache is not None:
+                engine_cache['engine'] = engine
         timeline=[]
         if segments:
             import numpy as np
@@ -91,7 +95,22 @@ def execute(request):
     return {'ok':True,'voice':VOICE}
 
 
+def serve(input_stream, output_stream):
+    # Keep only one local model, never request text or audio, between turns.
+    engine_cache = {}
+    for line in input_stream:
+        try:
+            response = execute(json.loads(line), engine_cache)
+        except Exception:
+            engine_cache.clear()
+            response = {'ok': False, 'code': 'SPEECH_FAILED'}
+        print(json.dumps(response, ensure_ascii=False), file=output_stream, flush=True)
+
+
 def main():
+    if '--persistent' in sys.argv[1:]:
+        serve(sys.stdin, sys.stdout)
+        return 0
     try:
         response=execute(json.load(sys.stdin))
     except Exception:

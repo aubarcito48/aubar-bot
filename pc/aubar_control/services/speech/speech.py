@@ -63,18 +63,7 @@ class ProcessSpeechBackend:
                     raise SpeechCancelled('Reproducción detenida.')
                 if self._closed:
                     raise SpeechError('Se canceló la reproducción al cerrar el motor de voz.')
-            try:
-                response = json.loads(stdout)
-            except (ValueError, TypeError) as exc:
-                raise SpeechError('El motor de voz no devolvió una respuesta válida.') from exc
-            if not isinstance(response, dict):
-                raise SpeechError('El motor de voz devolvió una respuesta inválida.')
-            if not response.get('ok'):
-                if response.get('code')=='MODEL_MISSING':
-                    raise SpeechError('Falta el modelo de Kokoro o está incompleto. Cerrá el panel y abrilo con start_control.ps1 para prepararlo.')
-                if response.get('code')=='DEPENDENCY_MISSING':
-                    raise SpeechError('Faltan dependencias de la voz local. Cerrá el panel y abrilo con start_control.ps1 para instalarlas.')
-                raise SpeechError('No se pudo reproducir la voz. Revisá la salida de audio y las voces de Windows.')
+            response = self._response(stdout)
             if process.returncode != 0:
                 raise SpeechError('El motor de voz terminó con un error.')
             return response
@@ -99,6 +88,22 @@ class ProcessSpeechBackend:
                 if self._process is process:
                     self._process = None
                     self._active_cancel = None
+
+    @staticmethod
+    def _response(stdout):
+        try:
+            response = json.loads(stdout)
+        except (ValueError, TypeError) as exc:
+            raise SpeechError('El motor de voz no devolvió una respuesta válida.') from exc
+        if not isinstance(response, dict):
+            raise SpeechError('El motor de voz devolvió una respuesta inválida.')
+        if not response.get('ok'):
+            if response.get('code')=='MODEL_MISSING':
+                raise SpeechError('Falta el modelo de Kokoro o está incompleto. Cerrá el panel y abrilo con start_control.ps1 para prepararlo.')
+            if response.get('code')=='DEPENDENCY_MISSING':
+                raise SpeechError('Faltan dependencias de la voz local. Cerrá el panel y abrilo con start_control.ps1 para instalarlas.')
+            raise SpeechError('No se pudo reproducir la voz. Revisá la salida de audio y las voces de Windows.')
+        return response
 
     @staticmethod
     def _reap(process):
@@ -181,6 +186,27 @@ class KokoroBackend(ProcessSpeechBackend):
     supports_performance=True
     _playback_state = None
 
+    def __init__(self, process_factory=subprocess.Popen):
+        super().__init__(process_factory)
+        from .warm_worker import WarmWorker
+        self._worker = WarmWorker(lambda: self._command() + ['--persistent'], process_factory)
+
+    def _warm_request(self, payload, timeout=30, cancel_event=None):
+        from .warm_worker import WorkerError
+        try:
+            return self._response(self._worker.request(payload, timeout, cancel_event))
+        except (WorkerError, OSError) as error:
+            if cancel_event is not None and cancel_event.is_set():
+                raise SpeechCancelled('Reproducción detenida.') from error
+            raise SpeechError(str(error) if isinstance(error, WorkerError)
+                              else 'No se pudo iniciar el motor de voz local.') from error
+
+    def stop(self, cancel_event=None):
+        self._worker.stop(cancel_event)
+
+    def close(self):
+        self._worker.close()
+
     @property
     def playback(self):
         path = self._playback_state
@@ -225,15 +251,15 @@ class KokoroBackend(ProcessSpeechBackend):
 
     def _request(self, payload, *args, **kwargs):
         if payload.get('action') != 'speak':
-            return super()._request(payload, *args, **kwargs)
+            return self._warm_request(payload, *args, **kwargs)
         # The worker only announces playback after synthesis has finished.
-        # A tiny local marker keeps subprocess stdout a single JSON response.
+        # A tiny local marker keeps subprocess stdout reserved for JSON responses.
         with TemporaryDirectory(prefix='aubar-speech-') as directory:
             path = Path(directory) / 'playback.json'
             path.write_text('{}', encoding='utf-8')
             self._playback_state = path
             try:
-                return super()._request({**payload, 'playback_state': str(path)}, *args, **kwargs)
+                return self._warm_request({**payload, 'playback_state': str(path)}, *args, **kwargs)
             finally:
                 self._playback_state = None
 

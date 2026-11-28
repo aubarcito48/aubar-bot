@@ -126,3 +126,19 @@ class SpeechStagingTests(unittest.TestCase):
     def test_statement_finishes_in_neutral_instead_of_frozen_emotion(self):
         self.runtime._complete('speech', None, self.reply)
         self.assertEqual(self.runtime.events[-2][1].argument, 'neutral')
+
+    def test_preparing_changes_to_speaking_only_when_audio_starts(self):
+        runtime = self.runtime
+        runtime.inbox.tick.return_value = None
+        runtime.speech.speech_frame = None
+        runtime.speech.performance = None
+        runtime.speech.articulating = False
+        runtime.speech.playing = False
+        runtime._start_speech(self.reply)
+        self.assertNotIn(('status', 'Hablando…'), runtime.tick())
+        runtime.speech.playing = True
+        self.assertIn(('status', 'Hablando…'), runtime.tick())
+        # An articulation pause must not restart or repeat the playback status.
+        self.assertNotIn(('status', 'Hablando…'), runtime.tick())
+        runtime.speech.speak.return_value.set_result(None)
+        self.assertIn(('status', 'Listo para conversar'), runtime.tick())

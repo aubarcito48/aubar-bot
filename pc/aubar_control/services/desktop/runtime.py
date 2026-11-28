@@ -67,6 +67,7 @@ class DesktopRuntime:
         self.pending_visual = None
         self.pending_speech = None
         self.performance_key = None
+        self.playback_announced = False
         self.social_smile = False
         self.youtube_cancel = Event()
         self.last_youtube_query = ''
@@ -192,6 +193,7 @@ class DesktopRuntime:
     def _start_speech(self, reply):
         try:
             self.performance_key = None
+            self.playback_announced = False
             self.social_smile = bool(reply.segments and reply.segments[0].delivery == 'social-smile'
                                      and reply.action.argument == 'neutral')
             action = (VoiceAction('EXPRESSION', 'neutral', 'Neutral')
@@ -347,6 +349,7 @@ class DesktopRuntime:
         elif kind in ('ports', 'inputs'):
             self.emit(kind, result)
         elif kind == 'speech':
+            self.playback_announced = False
             self.emit('speaking', False)
             if context is not None:
                 self.select(VoiceAction('EXPRESSION', 'neutral', 'Neutral'))
@@ -385,6 +388,11 @@ class DesktopRuntime:
             if self.finish_requested or self.capture.limit_reached:
                 self._job('record_finish', self.audio, self.capture.finish)
         self._advance_speech()
+        speech_job = self.jobs.get('speech')
+        if (speech_job and speech_job[1] == self.revision and self.speech.playing
+                and not self.playback_announced):
+            self.playback_announced = True
+            self.emit('status', 'Hablando…')
         frame = self.speech.speech_frame
         # Keep the portrait on the audio clock through pauses, instead of
         # restarting the native clip at each sentence or silent interval.

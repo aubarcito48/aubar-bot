@@ -7,16 +7,16 @@ import urllib.request
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT))
 from pc.aubar_control.services.assistant.director.director_encoder import FOLDER, ASSETS, REPOSITORY, REVISION
+from pc.aubar_control.services.asset_verification import verified_asset
 
 
 def main():
     FOLDER.mkdir(parents=True, exist_ok=True)
     for remote, name, size, checksum in ASSETS:
         destination = FOLDER/name
-        if destination.is_file() and destination.stat().st_size == size:
-            if hashlib.sha256(destination.read_bytes()).hexdigest() == checksum:
-                print(f'{name}: already verified', flush=True)
-                continue
+        if verified_asset(destination,size,checksum):
+            print(f'{name}: already verified', flush=True)
+            continue
         url = f'https://huggingface.co/{REPOSITORY}/resolve/{REVISION}/{remote}'
         request = urllib.request.Request(url, headers={'User-Agent': 'AubarDirector/0.1'})
         temporary = destination.with_suffix(destination.suffix+'.partial')

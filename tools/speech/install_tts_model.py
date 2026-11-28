@@ -1,18 +1,15 @@
 """Download verified Kokoro assets once; synthesis itself remains offline."""
-import hashlib
 from pathlib import Path
 import sys
 import urllib.request
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]))
 from pc.aubar_control.services.speech.tts_assets import ASSETS, BASE_URL, MODEL_DIR
+from pc.aubar_control.services.asset_verification import verified_asset
 
 
 def verified(path,size,digest):
-    if not path.is_file() or path.stat().st_size!=size:
-        return False
-    with path.open('rb') as stream:
-        return hashlib.file_digest(stream,'sha256').hexdigest()==digest
+    return verified_asset(path,size,digest)
 
 
 def install(target=MODEL_DIR,opener=urllib.request.urlopen,assets=ASSETS):

@@ -60,20 +60,25 @@ class AvatarView(QGraphicsView):
     def center_avatar(self):
         bounds = self.item.boundingRect()
         if bounds.width() and bounds.height():
-            # Fill the width, even when this requires clipping the lower scene.
-            scale = max(1, self.viewport().width())/bounds.width()
+            # Keep the complete original scene visible in either panel shape.
+            scale = min(max(1, self.viewport().width()-16)/bounds.width(),
+                        max(1, self.viewport().height()-16)/bounds.height())
             self.item.setScale(scale * self.zoom)
         self.item.setPos((self.viewport().width()-bounds.width()*self.item.scale())/2,
                          max(0, (self.viewport().height()-bounds.height()*self.item.scale())/2))
+        self.viewport().update()
 
     def set_image(self, image):
         self.item.setPixmap(QPixmap.fromImage(image))
         if not self._centered:
             self.center_avatar()
             self._centered = True
+        # paintEvent draws directly on the viewport, bypassing QGraphicsView's
+        # item painting/dirty-region bookkeeping. Invalidate it for every frame.
+        self.viewport().update()
 
     def set_zoom(self, value):
-        self.zoom = max(100, value) / 100
+        self.zoom = max(60, min(100, value)) / 100
         self.center_avatar()
 
     def paintEvent(self, event):
@@ -189,13 +194,14 @@ class AubarWindow(QMainWindow):
         self.statusBar().showMessage('Tus mensajes se conservan solo durante esta sesión.')
         self._restore_layout()
         try:
-            self.player = PortraitPlayer()
+            self.player = PortraitPlayer(animated_wait=True)
             self.runtime.speech_visual_available = lambda emotion: (
                 self.player is not None and self.player.can_speak_emotion(emotion))
         except (OSError, ValueError, KeyError, IndexError) as error:
             self.avatar_hint.setText('No se pudo cargar el retrato. Revisá el banco de imágenes del firmware.')
             self.last_error = str(error)
         self.timer = QTimer(self)
+        self.timer.setTimerType(Qt.TimerType.PreciseTimer)
         self.timer.setInterval(42)
         self.timer.timeout.connect(self.tick)
         self.timer.start()
@@ -389,11 +395,11 @@ class AubarWindow(QMainWindow):
         layout.addWidget(self.expressions)
         layout.addWidget(self.button('Mostrar gesto', self.select_expression))
         self.zoom = QSlider(Qt.Orientation.Horizontal)
-        self.zoom.setRange(100, 160)
+        self.zoom.setRange(60, 100)
         self.zoom.setValue(100)
         self.zoom.setAccessibleName('Tamaño del avatar')
         self.zoom.valueChanged.connect(self.avatar.set_zoom)
-        layout.addWidget(self.label('Zoom del retrato · 100–160 % del ancho, sin franjas laterales'))
+        layout.addWidget(self.label('Tamaño del retrato · 60–100 % del espacio disponible'))
         layout.addWidget(self.zoom)
         layout.addStretch()
         layout.addWidget(self.button('Centrar avatar', self.reset_layout))

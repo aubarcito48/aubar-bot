@@ -50,3 +50,19 @@ class SpokenTextTests(unittest.TestCase):
             self.assertEqual(kokoro_speech.execute({
                 'action': 'speak', 'text': '**: — **', 'volume': 100, 'rate': 0}),
                 {'ok': False, 'code': 'INVALID_REQUEST'})
+
+    def test_warm_synthesis_loads_model_once_for_two_replies(self):
+        engine = MagicMock()
+        engine.create.return_value = (np.zeros(2400, dtype=np.float32), 24000)
+        constructor = MagicMock(return_value=engine)
+        modules = {'kokoro_onnx': SimpleNamespace(Kokoro=constructor), 'sounddevice': MagicMock()}
+        cache = {}
+        model_dir = MagicMock()
+        (model_dir / 'model').stat.return_value.st_size = 1
+        with patch.object(kokoro_speech, 'ASSETS', [('model', 1, ''), ('voices', 1, '')]), \
+             patch.object(kokoro_speech, 'MODEL_DIR', model_dir), patch.dict('sys.modules', modules):
+            for text in ('Hola.', 'Todo bien.'):
+                self.assertTrue(kokoro_speech.execute(
+                    {'action': 'speak', 'text': text, 'volume': 100, 'rate': 0}, cache)['ok'])
+        constructor.assert_called_once()
+        self.assertEqual(engine.create.call_count, 2)

@@ -6,6 +6,7 @@ Full-face emotional clips have priority. Without one, compatible expressions use
 the historical firmware mouth composition; unsupported emotions retain their pose.
 """
 from collections import OrderedDict
+from copy import copy
 from pathlib import Path
 import re
 import time
@@ -139,11 +140,15 @@ class PortraitPlayer:
         'bored': 'Bored', 'happy': 'Joyful', 'curious': 'UpVideo',
     }
 
-    def __init__(self, bank=None, clock=time.monotonic, speech_clips=None, legacy_speech=True):
+    def __init__(self, bank=None, clock=time.monotonic, speech_clips=None, legacy_speech=True,
+                 animated_wait=False):
         self.bank = bank or PortraitBank()
         self.clock = clock
-        self.scene = 'Front'
+        self.animated_wait = animated_wait
+        self.scene = 'Waiting' if animated_wait else 'Front'
         self.started = clock()
+        self.waiting_started = self.started
+        self.waiting_paused_at = None
         self.speech_started = self.started
         self.speaking = False
         self.speech_emotion = 'neutral'
@@ -152,10 +157,14 @@ class PortraitPlayer:
         self.legacy_speech = legacy_speech
         self.speech_mode = 'idle'
         self.previous = None
+        self.outgoing = None
+        self._pending_outgoing = None
+        self._sampling = False
+        self.native_bridge = None
         self.pixels = None
         self.signature = None
         self.frame_id = 0
-        self.held_face = self.bank.constants['PORTRAIT_SPEECH'] + REST_FRAME
+        self.held_face = None if animated_wait else self.bank.constants['PORTRAIT_SPEECH'] + REST_FRAME
         self.reaction_started = None
         self.speech_frame = None
         self.social_smile = False
@@ -196,6 +205,10 @@ class PortraitPlayer:
             scene = {'izquierda': 'Left', 'derecha': 'Right', 'centro': 'Front'}[action.look]
         reaction = is_spoken_reaction(action)
         emotion = 'neutral' if reaction else speech_emotion(action)
+        if self.animated_wait and not self.speaking and scene == 'Front' and emotion == 'neutral':
+            scene = 'Waiting'
+            if self.scene == scene:
+                return  # Repeated neutral events must not restart the waiting loop.
         if (not self.speaking and self.held_face is not None and self.scene == scene == 'Front'
                 and emotion == 'neutral' and not reaction):
             return
@@ -204,32 +217,83 @@ class PortraitPlayer:
             scene = 'Surprised' if reaction else self._speech_scene(emotion)
             if self.scene == scene and self.speech_emotion == emotion:
                 return
+        elif (self.animated_wait and self.scene == scene and self.speech_emotion == emotion
+              and not reaction):
+            return
+        self._capture_outgoing()
+        native_bridge = self._native_route(scene) if self.animated_wait and not self.speaking else None
         self.speech_emotion = emotion
         self.clip_started = self.clock()
         self.held_face = None
         self.scene = scene
         self.clip_active = self.speaking and self.speech_clips.get(emotion) is not None
         self._transition()
+        self.native_bridge = native_bridge
+        if native_bridge is not None:
+            self.previous = self.outgoing = None
+
+    def _native_route(self, scene):
+        # A shared source has real in-between poses. Traverse those rather than
+        # dissolving two distant faces. Explicit dialogue still owns its clock.
+        targets = {'Left': 72, 'Right': 42, 'Down': 156, 'Up': 126,
+                   'ListeningVideo': 0, 'HappyVideo': 192, 'UpVideo': 108,
+                   'IdleVideo': 0}
+        base = self.bank.constants['PORTRAIT_VERTICAL']
+        if not base <= self.frame_id < base+240 or self.speaking:
+            return None
+        position = self.native_bridge[0] if self.native_bridge else float(self.frame_id-base)
+        if self.scene == 'Waiting' and position >= 234:
+            return None  # The loop seam displays its opening, not this raw frame.
+        if scene == 'Waiting':
+            target = min((6, 90, 179), key=lambda value: abs(value-position))
+        else:
+            target = targets.get(scene)
+        if target is None or abs(target-position) > 48:
+            return None
+        return [position, float(target), self.clock()]
+
+    def _capture_outgoing(self):
+        if not self.animated_wait or self._sampling or self.pixels is None:
+            return
+        # Keep the old scene's clocks, but never retain a chain of transitions.
+        sampler = copy(self)
+        sampler.outgoing = sampler._pending_outgoing = sampler.previous = None
+        sampler.signature = None
+        sampler._sampling = True
+        self._pending_outgoing = sampler
 
     def _transition(self):
         self.previous = self.pixels.copy() if self.pixels is not None else None
+        self.outgoing, self._pending_outgoing = self._pending_outgoing, None
         self.started = self.clock()
         self.signature = None
 
     def set_speaking(self, value):
         value = bool(value)
         if value != self.speaking:
+            self._capture_outgoing()
+            self.native_bridge = None
             self.speaking = value
             if value:
+                if self.animated_wait:
+                    self.waiting_paused_at = self.clock()
                 self.held_face = None
                 self.scene = 'Surprised' if self.reaction_started is not None else self._speech_scene(self.speech_emotion)
                 self.speech_started = self.clock()
                 self.clip_started = self.speech_started
+            elif self.animated_wait and self.speech_emotion == 'neutral':
+                self.scene = 'Waiting'
+                self.held_face = None
             elif self.legacy_speech and self.speech_emotion != 'neutral':
                 face = self.bank.faces.get(self.scene)
                 self.held_face = face[0] if face else None
             elif self.speech_frame is not None and self.speech_emotion == 'neutral':
                 self.held_face = self.bank.constants['PORTRAIT_SPEECH'] + self.speech_frame
+            if not value and self.waiting_paused_at is not None:
+                # Dialogue finishes facing the viewer. Re-enter at the native
+                # front-facing opening, not at a sideways pose from before it.
+                self.waiting_started = self.clock()
+                self.waiting_paused_at = None
             self.clip_active = self.speaking and self.speech_clips.get(self.speech_emotion) is not None
             self._transition()
 
@@ -238,6 +302,7 @@ class PortraitPlayer:
         elapsed = now-self.started
         reaction = self.speaking and self.reaction_started is not None and now-self.reaction_started < 1.35
         if self.speaking and self.reaction_started is not None and not reaction:
+            self._capture_outgoing()
             self.reaction_started = None
             self.scene = 'Front'
             self._transition()
@@ -254,6 +319,7 @@ class PortraitPlayer:
             clip = self.speech_clips.frame(clip_name, 0.)
         active = clip is not None
         if active != self.clip_active:
+            self._capture_outgoing()
             self.clip_active = active
             self._transition()
             elapsed = 0.
@@ -264,6 +330,8 @@ class PortraitPlayer:
         self.speech_mode = ('reaction' if reaction else 'clip' if clip is not None else 'composite' if face else
                             'pose' if pose else 'neutral' if self.speaking else 'idle')
         self.speech_fallback = self.speech_mode == 'neutral' and effective_emotion != 'neutral'
+        waiting_seam = None
+        native_mix = None
         if reaction:
             frame = bank.frame('Surprised', now-self.reaction_started)
         elif clip is not None:
@@ -273,16 +341,49 @@ class PortraitPlayer:
             phase = (self.speech_frame if self.speech_frame is not None and effective_emotion == 'neutral'
                      else (REST_FRAME + int((now-self.speech_started)*24)) % count)
             frame = bank.constants['PORTRAIT_SPEECH']+phase
+        elif self.native_bridge is not None:
+            position, goal, updated = self.native_bridge
+            distance = goal-position
+            step = min(abs(distance), max(0., now-updated)*24)
+            position += step if distance >= 0 else -step
+            self.native_bridge = [position, goal, now]
+            base = bank.constants['PORTRAIT_VERTICAL']
+            frame = base+int(position)
+            native_mix = (base+min(239, int(position)+1), round((position % 1)*256))
+            if abs(position-goal) < 1e-6:
+                self.native_bridge = None
+                settled_pose = self.scene in ('Left', 'Right', 'Down', 'Up')
+                self.started = now-1. if settled_pose else now
+                elapsed = 1. if settled_pose else 0.
+                if self.scene == 'Waiting':
+                    self.waiting_started = now-((int(goal)-6) % 234)/24
+        elif self.animated_wait and self.scene == 'Waiting':
+            # Use the original complete vertical movement. Overlap its six
+            # closing frames with the six opening frames instead of a hard cut.
+            phase = int(max(0., now-self.waiting_started)*24) % 234
+            base = bank.constants['PORTRAIT_VERTICAL']
+            frame = base+phase+6
+            if phase >= 228:
+                waiting_seam = (base+phase-228, round((phase-227)*256/6))
         else:
             frame = self.held_face if self.held_face is not None else bank.frame(self.scene, elapsed)
-        blend = min(256, int(max(0, elapsed)*256/.220)) if self.previous is not None else 256
-        signature = (self.scene, self.speech_emotion, self.speech_mode, frame, blend)
+        progress = min(1., max(0., elapsed)/.220)
+        if self.animated_wait:
+            progress = progress*progress*(3-2*progress)
+        blend = min(256, int(progress*256)) if self.previous is not None else 256
+        signature = (self.scene, self.speech_emotion, self.speech_mode, frame, blend, native_mix)
         if signature == self.signature:
             return None
         if clip is None:
             palette = bank.arrays['PALETTE']
             indices = bank.decode(frame)
             target = palette[bank.decode(face[0]) if face else indices].copy()
+            if native_mix is not None:
+                next_frame, weight = native_mix
+                target = mix565(target, palette[bank.decode(next_frame)], weight)
+            if waiting_seam is not None:
+                next_frame, weight = waiting_seam
+                target = mix565(target, palette[bank.decode(next_frame)], weight)
             if face:
                 # Preserve the firmware's approved anchoring and 4-pixel feather.
                 _, x, y = face
@@ -291,7 +392,17 @@ class PortraitPlayer:
                 weight = np.minimum(256, edge*64).astype(np.uint32)
                 target[y-10:y+11, x-15:x+16] = mix565(
                     target[y-10:y+11, x-15:x+16], palette[indices[132:153, 75:106]], weight)
-        self.pixels = mix565(self.previous, target, blend) if blend != 256 else target
+        source = self.previous
+        if blend != 256 and self.outgoing is not None:
+            self.outgoing.render()
+            # An interrupted blend begins at the exact visible pixels, then
+            # recovers the outgoing native motion without an instantaneous cut.
+            release = min(1., max(0., elapsed)/.100)
+            release = release*release*(3-2*release)
+            source = mix565(source, self.outgoing.pixels, round(release*256))
+        if blend == 256:
+            self.outgoing = None
+        self.pixels = mix565(source, target, blend) if blend != 256 else target
         rgba = np.empty((bank.height, bank.width, 4), dtype=np.uint8)
         rgba[..., 0] = ((self.pixels >> 11)*255//31)
         rgba[..., 1] = (((self.pixels >> 5)&63)*255//63)

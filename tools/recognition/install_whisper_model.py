@@ -6,17 +6,16 @@ import urllib.request
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]))
 from pc.aubar_control.services.recognition.whisper_assets import MODEL_DIR,REPOSITORY,REVISION,ASSETS
+from pc.aubar_control.services.asset_verification import verified_asset
 
 
 def main():
     MODEL_DIR.mkdir(parents=True,exist_ok=True)
     for name,size,checksum in ASSETS:
         target=MODEL_DIR/name
-        if target.is_file() and target.stat().st_size==size:
-            with target.open('rb') as stream:
-                if hashlib.file_digest(stream,'sha256').hexdigest()==checksum:
-                    print(name+': verificado',flush=True)
-                    continue
+        if verified_asset(target,size,checksum):
+            print(name+': verificado',flush=True)
+            continue
         temporary=target.with_suffix(target.suffix+'.partial')
         url=f'https://huggingface.co/{REPOSITORY}/resolve/{REVISION}/{name}'
         digest=hashlib.sha256();total=0;progress=0
