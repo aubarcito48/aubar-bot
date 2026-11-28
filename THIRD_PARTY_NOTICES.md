@@ -13,14 +13,6 @@ does not replace the upstream license texts or grant a license to Aubar itself.
 
 The existing voice models, encoder and avatar resources retain their own notices.
 
-## Portfolio fonts
-
-Fraunces, Geist and JetBrains Mono are bundled in `assets/desktop/` under the
-SIL Open Font License 1.1. Their full license and copyright notices accompany each
-family. The portfolio's Latin WOFF2 files were converted to TTF for Qt loading;
-no font download is performed at runtime. The Aubar logo is the project's own
-artwork supplied by Nahuel through his portfolio.
-
 ## Optional local vision
 
 OpenCV Python headless is used for image processing, YuNet detection and SFace

@@ -8,7 +8,6 @@ from PySide6.QtGui import QImage, QPixmap
 from PySide6.QtWidgets import (
     QApplication, QDialog, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
     QSpinBox, QDoubleSpinBox, QCheckBox, QLineEdit, QListWidget, QFileDialog, QComboBox,
-    QScrollArea, QWidget,
 )
 
 
@@ -20,27 +19,23 @@ class VisionDialog(QDialog):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setWindowTitle('Aubar · Cámara y personas registradas')
-        from .theme import STYLE, load_fonts
-        load_fonts()
-        self.setStyleSheet(STYLE)
+        self.setStyleSheet('''
+            QDialog { background:#101925; color:#e8edf3; }
+            QLabel, QCheckBox { color:#e8edf3; }
+            QLineEdit, QSpinBox, QDoubleSpinBox, QListWidget {
+                background:#162131; color:#e8edf3; border:1px solid #425b73;
+                padding:5px; selection-background-color:#386b76;
+            }
+        ''')
         self.resize(760, 840)
-        self.setMinimumSize(560, 420)
         self.monitor = None
-        self.capture_state = 'Apagada'
         self.task = None
         self.pending_registration = None
         self.stopping = False
         self.device_ports = ()
         self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix='aubar-enrollment')
         self.shutting_down = False
-        outer = QVBoxLayout(self)
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        body = QWidget()
-        body.setObjectName('dockBody')
-        layout = QVBoxLayout(body)
-        scroll.setWidget(body)
-        outer.addWidget(scroll)
+        layout = QVBoxLayout(self)
         intro = QLabel('Comparación facial local de prueba. No confirma identidad ni peligro.\n'
                        'Sin rostro visible no puede identificar personas. No detecta incendios ni violencia.')
         intro.setWordWrap(True); layout.addWidget(intro)
@@ -62,7 +57,7 @@ class VisionDialog(QDialog):
         self.armed.setEnabled(False); self.armed.toggled.connect(self.set_armed); layout.addWidget(self.armed)
         self.preview = QLabel('Cámara apagada'); self.preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.preview.setMinimumSize(320,240); self.preview.setMaximumHeight(300)
-        self.preview.setStyleSheet('background:#292c2d; color:#f6f3ed; border:1px solid #c9c1b5; border-radius:8px;')
+        self.preview.setStyleSheet('background:#080d16; border:1px solid #425b73;')
         layout.addWidget(self.preview, 1)
         self.status = QLabel('La cámara se enciende sólo al pulsar Iniciar.'); self.status.setWordWrap(True); layout.addWidget(self.status)
         layout.addWidget(QLabel('Personas registradas · fotos autorizadas, con un solo rostro por imagen'))
@@ -149,7 +144,6 @@ class VisionDialog(QDialog):
         from ...services.vision.camera import CameraMonitor
         self.monitor = CameraMonitor(self.camera_index.value(), self.threshold.value())
         self.stopping = False
-        self.capture_state = 'Iniciando'
         self.update_controls()
         self.status.setText('Iniciando cámara y modelos…')
         self.monitor.start()
@@ -163,7 +157,6 @@ class VisionDialog(QDialog):
         self.armed.setChecked(False); self.armed.setEnabled(False)
         if self.monitor: self.monitor.stop()
         self.stopping = self.monitor is not None
-        self.capture_state = 'Deteniendo' if self.monitor else 'Apagada'
         self.stop_button.setEnabled(False)
         self.status.setText('Deteniendo cámara…' if self.monitor else 'Cámara apagada.')
 
@@ -229,11 +222,9 @@ class VisionDialog(QDialog):
             try: kind, value = self.monitor.events.get_nowait()
             except Empty: break
             if kind == 'ready':
-                self.capture_state = 'Deteniendo' if self.stopping else 'Activa'
                 self.armed.setEnabled(value > 0 and not self.stopping)
                 self.status.setText('Cámara activa. Activá los avisos si querés vigilar.' if value else 'Registro vacío: escribí un nombre y agregá fotos. La cámara se detendrá para registrarlas.')
             elif kind == 'error':
-                self.capture_state = 'Error'
                 self.status.setText(value)
                 self.add_notice('Error: ' + value)
             elif kind == 'alert' and self.armed.isChecked():
@@ -252,8 +243,6 @@ class VisionDialog(QDialog):
                 self.status.setText(' · '.join(face.label for face in faces) if faces else 'No se detectan rostros visibles; esto no descarta presencia de personas.')
         except Empty: pass
         if not self.monitor.running:
-            if self.capture_state != 'Error':
-                self.capture_state = 'Apagada'
             self.monitor = None; self.preview.clear(); self.preview.setText('Cámara apagada')
             self.stopping = False
             self.update_controls()
