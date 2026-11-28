@@ -53,6 +53,18 @@ class PanelTests(unittest.TestCase):
         self.assertIs(self.panel.monitor, monitor)
         self.assertFalse(self.panel.isVisible())
 
+    def test_camera_error_state_remains_visible_after_worker_releases(self):
+        monitor = Mock(running=True, events=Queue(), frames=Queue())
+        self.panel.monitor = monitor
+        monitor.events.put(('ready', 0))
+        self.panel.poll()
+        self.assertEqual(self.panel.capture_state, 'Activa')
+        monitor.events.put(('error', 'No se pudo abrir la cámara'))
+        monitor.running = False
+        self.panel.poll()
+        self.assertEqual(self.panel.capture_state, 'Error')
+        self.assertIsNone(self.panel.monitor)
+
     def test_registration_fields_stay_usable_during_capture(self):
         monitor = Mock(running=True, events=Queue(), frames=Queue())
         self.panel.monitor = monitor
