@@ -110,6 +110,35 @@ class DesktopLayoutTests(unittest.TestCase):
         self.assertFalse(self.window.projection.isVisible())
         self.assertIn('no está disponible', self.window.state.text())
 
+    def test_projection_controls_persist_and_reset_without_audio_changes(self):
+        self.window.navigate('Proyección')
+        self.window.projection_sliders['scale'].setValue(65)
+        self.window.projection_sliders['x'].setValue(-40)
+        self.window.projection_sliders['y'].setValue(20)
+        self.window.projection_mirror.setChecked(True)
+        self.window.save_projection_screen(0)
+        self.window.close()
+        with patch('pc.aubar_control.ui.desktop.window.PortraitPlayer', side_effect=OSError('fixture')):
+            self.window = AubarWindow(runtime=self.runtime, scan=False, settings=self.settings)
+        self.window.timer.stop()
+        self.assertEqual(self.window.projection.scale_percent, 65)
+        self.assertEqual(self.window.projection.offset_x, -40)
+        self.assertEqual(self.window.projection.offset_y, 20)
+        self.assertTrue(self.window.projection.mirror)
+        self.assertEqual(self.window.projection_screens.currentData(), self.app.screens()[0])
+        self.runtime.reset_mock()
+        self.window.reset_projection()
+        self.assertEqual(self.window.projection.scale_percent, 100)
+        self.assertEqual(self.window.projection.offset_x, 0)
+        self.assertEqual(self.window.projection.offset_y, 0)
+        self.assertFalse(self.window.projection.mirror)
+        self.assertEqual(self.runtime.mock_calls, [])
+
+    def test_missing_saved_projector_falls_back_to_available_screen(self):
+        self.settings.setValue('projection/screen', 'unplugged-projector')
+        self.window.refresh_projection_screens()
+        self.assertIn(self.window.projection_screens.currentData(), self.app.screens())
+
     def test_home_microphone_uses_selected_input_and_stops_same_recording(self):
         self.window.inputs.addItem('Micrófono de prueba', 7)
         self.window.tick()

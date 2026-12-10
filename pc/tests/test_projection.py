@@ -65,6 +65,49 @@ class ProjectionTests(unittest.TestCase):
         QTest.keyClick(self.window, Qt.Key.Key_Escape)
         self.assertFalse(self.window.isVisible())
 
+    def test_framing_stays_inside_output_at_extreme_positions(self):
+        self.window.resize(800, 600)
+        self.window.set_image(self.frame())
+        for scale in (20, 60, 100):
+            for offset in (-100, 0, 100):
+                self.window.set_framing(scale, offset, offset, False)
+                rect = self.window.target_rect()
+                self.assertGreaterEqual(rect.left(), 0)
+                self.assertGreaterEqual(rect.top(), 0)
+                self.assertLessEqual(rect.right(), 800)
+                self.assertLessEqual(rect.bottom(), 600)
+        self.window.set_framing(-10, -500, 500, False)
+        self.assertEqual(self.window.scale_percent, 20)
+        self.assertEqual(self.window.offset_x, -100)
+        self.assertEqual(self.window.offset_y, 100)
+
+    def test_mirror_flips_character_inside_same_displaced_frame(self):
+        image = QImage(20, 30, QImage.Format.Format_RGBA8888)
+        image.fill(QColor('#505050'))
+        for y in range(30):
+            for x in range(10):
+                image.setPixelColor(x, y, QColor('red'))
+        self.window.resize(800, 600)
+        self.window.set_image(image)
+        self.window.set_framing(50, 50, 0, False)
+        self.window.show()
+        self.app.processEvents()
+        rect = self.window.target_rect()
+        point = rect.topLeft().toPoint()
+        point.setX(point.x()+20)
+        point.setY(point.y()+20)
+        self.assertEqual(self.window.grab().toImage().pixelColor(point), QColor('red'))
+        self.window.set_framing(50, 50, 0, True)
+        self.assertEqual(self.window.target_rect(), rect)
+        self.assertEqual(self.window.grab().toImage().pixelColor(point), QColor('#505050'))
+
+    def test_present_uses_selected_screen(self):
+        screen = self.app.screens()[0]
+        self.window.present(screen)
+        self.app.processEvents()
+        self.assertEqual(self.window.screen(), screen)
+        self.assertTrue(self.window.isFullScreen())
+
 
 if __name__ == '__main__':
     unittest.main()

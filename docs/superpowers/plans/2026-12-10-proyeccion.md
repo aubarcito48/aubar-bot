@@ -30,10 +30,10 @@
 
 **Interfaces:** ProjectionWindow.set_image(QImage), AubarWindow.show_projection().
 
-- [ ] Probar eliminación de fondo conectado, conservación de blancos interiores, centrado, negro y Escape.
-- [ ] Implementar ventana independiente y botón en Inicio, compartir cuadros desde tick y cerrarla al salir.
-- [ ] Ejecutar tests de proyección y desktop; revisar captura con cuadros reales.
-- [ ] Commit feat: add fullscreen Aubar projection.
+- [x] Probar eliminación de fondo conectado, conservación de blancos interiores, centrado, negro y Escape.
+- [x] Implementar ventana independiente y botón en Inicio, compartir cuadros desde tick y cerrarla al salir.
+- [x] Ejecutar tests de proyección y desktop; revisar captura con cuadros reales.
+- [x] Commit feat: add fullscreen Aubar projection (2993cb0).
 
 ### Tarea 2: Ajustes de proyección (commit 2)
 
@@ -41,7 +41,15 @@
 
 **Interfaces:** ProjectionWindow.set_framing(scale, x, y, mirror), reset_projection().
 
-- [ ] Probar espejo, encuadre, pantalla elegida, persistencia y continuidad de micrófono/runtime.
-- [ ] Crear sección Proyección con controles y selector de pantalla; guardar preferencias.
-- [ ] Ejecutar tests de proyección y desktop y suite existente; revisar diff.
-- [ ] Commit feat: add projector framing controls; git push origin master.
+- [x] Probar espejo, encuadre, pantalla elegida, persistencia y continuidad de micrófono/runtime.
+- [x] Crear sección Proyección con controles y selector de pantalla; guardar preferencias.
+- [x] Ejecutar tests de proyección y desktop y suite existente; revisar diff.
+- Cierre: commit feat: add projector framing controls; git push origin master.
+
+## Evidencia
+
+172 pruebas aprobadas con `.venv/Scripts/python.exe -m unittest discover -s pc/tests -q`.
+Revisión visual de la sección Qt a 1280 × 860 y salida real a 1280 × 720.
+Extracción del cuadro inicial: 15,22 ms en una muestra local; no constituye
+una medición sostenida de FPS. No se hizo una prueba física con proyector,
+micrófono ni parlantes. Los tests de integración usan un runtime simulado.

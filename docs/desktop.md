@@ -61,6 +61,18 @@ completa, con fondo negro puro, sin cursor ni controles. Aubar aparece centrado
 y conserva sus proporciones. **Esc** cierra solo esta ventana: el escritorio y
 la conversación siguen funcionando. Cerrar el escritorio cierra ambas ventanas.
 
+En la sección **Proyección** del menú lateral se puede elegir la pantalla de
+salida y actualizar la lista después de conectar el proyector. Si la pantalla
+guardada ya no está disponible, se elige otra conectada. Por defecto se propone
+una pantalla distinta de la del escritorio cuando hay más de una.
+
+Los controles de tamaño (20–100 %), posición horizontal y vertical y espejo
+horizontal se aplican en vivo y se guardan para el próximo arranque. La posición
+recorre el margen disponible sin recortar el cuadro: para desplazarlo en vertical
+hay que reducir primero el tamaño. **Restablecer encuadre** vuelve al tamaño
+máximo centrado y desactiva el espejo. **Cerrar proyección** también permite
+retirar la salida desde la PC. Los controles nunca aparecen sobre el personaje.
+
 La salida usa los mismos cuadros y el mismo audio del asistente. Para hablarle
 sin usar botones, seleccionar el micrófono y activar **Escucha automática** en
 Dispositivos; habilitar **Escuchar las respuestas** en Ajustes. Abrir la
@@ -72,6 +84,11 @@ Puede dejar restos de escenografía en zonas encerradas o recortar objetos claro
 no reemplaza una máscara profesional para una presentación definitiva. La fuente
 actual mide 172 × 320 píxeles: ampliarla no agrega detalle. La proyección física
 y el enfoque deben verificarse con el proyector y el material de reflexión.
+
+Validación del 10/12/2026: 172 pruebas aprobadas (incluye 26 de escritorio y
+proyección) y revisión visual de la sección y la salida con un cuadro real.
+La selección usa las pantallas que Qt detecta; no se probó un proyector físico
+ni una conversación nueva con micrófono/parlantes durante esta validación.
 
 ## Abrir la nueva versión
 

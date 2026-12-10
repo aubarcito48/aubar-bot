@@ -188,6 +188,7 @@ class AubarWindow(QMainWindow):
         self._build_connections()
         self._build_devices()
         self._build_chat()
+        self._build_projection()
         self._build_navigation()
         self.mascot = MascotWindow()
         self.mascot.restoreRequested.connect(self.restore_workspace)
@@ -409,6 +410,81 @@ class AubarWindow(QMainWindow):
         layout.addWidget(self.button('Centrar avatar', self.reset_layout))
         layout.addWidget(self.button('Modo mascota', self.show_mascot))
 
+    def _build_projection(self):
+        _, layout = self.page('Proyección', 'Proyección / Holograma')
+        layout.addWidget(self.label('Aubar sobre negro puro. Los controles quedan en la PC. Esc cierra la proyección.'))
+        layout.addWidget(self.label('Pantalla de salida', True))
+        self.projection_screens = QComboBox()
+        self.projection_screens.setAccessibleName('Pantalla de proyección')
+        self.projection_screens.currentIndexChanged.connect(self.save_projection_screen)
+        layout.addWidget(self.projection_screens)
+        layout.addWidget(self.button('Actualizar pantallas', self.refresh_projection_screens))
+        self.projection_sliders = {}
+        for key, title, low, high, default in (
+            ('scale', 'Tamaño', 20, 100, 100),
+            ('x', 'Posición horizontal', -100, 100, 0),
+            ('y', 'Posición vertical', -100, 100, 0),
+        ):
+            value_label = self.label('')
+            slider = QSlider(Qt.Orientation.Horizontal)
+            slider.setRange(low, high)
+            slider.setAccessibleName(title+' de proyección')
+            try:
+                value = int(self.settings.value('projection/'+key, default))
+            except (TypeError, ValueError):
+                value = default
+            slider.setValue(max(low, min(high, value)))
+            slider.valueChanged.connect(lambda value, label=value_label, name=title: label.setText(f'{name} · {value} %'))
+            value_label.setText(f'{title} · {slider.value()} %')
+            layout.addWidget(value_label)
+            layout.addWidget(slider)
+            self.projection_sliders[key] = slider
+        self.projection_mirror = QCheckBox('Espejo horizontal para reflejo')
+        self.projection_mirror.setChecked(str(self.settings.value('projection/mirror', 'false')).lower() == 'true')
+        layout.addWidget(self.projection_mirror)
+        for slider in self.projection_sliders.values():
+            slider.valueChanged.connect(self.update_projection_framing)
+        self.projection_mirror.toggled.connect(self.update_projection_framing)
+        layout.addWidget(self.button('Restablecer encuadre', self.reset_projection))
+        layout.addWidget(self.label('La posición recorre el espacio libre sin recortar la imagen. Para desplazarla en vertical, reducí primero el tamaño.'))
+        layout.addWidget(self.button('Proyectar Aubar', self.show_projection, True))
+        layout.addWidget(self.button('Cerrar proyección', self.projection.close))
+        layout.addWidget(self.label('Para conversar: seleccioná un micrófono y activá Escucha automática en Dispositivos; habilitá Escuchar las respuestas en Ajustes.'))
+        layout.addWidget(self.label('El recorte está ajustado al fondo claro actual y puede conservar restos. Fuente: 172 × 320 píxeles; verificá el enfoque con el proyector.'))
+        layout.addStretch()
+        self.refresh_projection_screens()
+        self.update_projection_framing()
+
+    def refresh_projection_screens(self):
+        preferred = self.settings.value('projection/screen', '')
+        screens = QApplication.screens()
+        self.projection_screens.blockSignals(True)
+        self.projection_screens.clear()
+        for screen in screens:
+            size = screen.geometry().size()
+            self.projection_screens.addItem(f'{screen.name()} · {size.width()} × {size.height()}', screen)
+        selected = next((i for i, screen in enumerate(screens) if screen.name() == preferred),
+                        next((i for i, screen in enumerate(screens) if screen != self.screen()), 0))
+        self.projection_screens.setCurrentIndex(selected)
+        self.projection_screens.blockSignals(False)
+
+    def save_projection_screen(self, index):
+        screen = self.projection_screens.itemData(index)
+        if screen is not None:
+            self.settings.setValue('projection/screen', screen.name())
+
+    def update_projection_framing(self, *_):
+        values = [self.projection_sliders[key].value() for key in ('scale', 'x', 'y')]
+        mirror = self.projection_mirror.isChecked()
+        self.projection.set_framing(*values, mirror)
+        for key, value in zip(('scale', 'x', 'y', 'mirror'), [*values, mirror]):
+            self.settings.setValue('projection/'+key, value)
+
+    def reset_projection(self):
+        for key, value in (('scale', 100), ('x', 0), ('y', 0)):
+            self.projection_sliders[key].setValue(value)
+        self.projection_mirror.setChecked(False)
+
     def _build_chat(self):
         self.chat_panel = QFrame()
         self.chat_panel.setObjectName('card')
@@ -478,7 +554,7 @@ class AubarWindow(QMainWindow):
         self.sidebar_layout.addSpacing(20)
         self.navigation = QButtonGroup(self)
         self.nav_buttons = {}
-        for key in ('Inicio', 'Conversación', 'Cámara', 'Dispositivos', 'Conexiones'):
+        for key in ('Inicio', 'Conversación', 'Proyección', 'Cámara', 'Dispositivos', 'Conexiones'):
             button = self.button(key, self.open_vision if key == 'Cámara' else
                                  lambda checked=False, name=key: self.navigate(name))
             button.setObjectName('nav')
@@ -511,6 +587,8 @@ class AubarWindow(QMainWindow):
         self.navigate('Inicio')
 
     def navigate(self, name):
+        if name == 'Proyección':
+            self.refresh_projection_screens()
         if name != 'Inicio' and self.home_content.count() == 2:
             self.home_sizes = self.home_content.sizes()
         if name == 'Inicio':
@@ -616,9 +694,10 @@ class AubarWindow(QMainWindow):
             self.state.setText('El retrato no está disponible para proyectar.')
             return
         self.projection.set_image(self.current_image)
-        self.projection.showFullScreen()
-        self.projection.raise_()
-        self.projection.activateWindow()
+        self.refresh_projection_screens()
+        screen = self.projection_screens.currentData()
+        if screen is not None:
+            self.projection.present(screen)
 
     def show_mascot(self):
         if self.player is None:

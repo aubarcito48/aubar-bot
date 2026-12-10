@@ -41,6 +41,10 @@ def navigation_icon(name):
         painter.drawLine(7, 6, 9, 3)
         painter.drawLine(9, 3, 14, 3)
         painter.drawLine(14, 3, 16, 6)
+    elif name == 'Proyección':
+        painter.drawRect(QRectF(2, 3, 18, 12))
+        painter.drawLine(11, 15, 11, 21)
+        painter.drawLine(6, 21, 16, 21)
     elif name == 'Dispositivos':
         painter.drawRoundedRect(QRectF(6, 6, 10, 10), 2, 2)
         for position in (8, 14):
