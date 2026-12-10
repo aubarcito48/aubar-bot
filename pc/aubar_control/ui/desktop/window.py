@@ -450,7 +450,7 @@ class AubarWindow(QMainWindow):
         layout.addWidget(self.button('Proyectar Aubar', self.show_projection, True))
         layout.addWidget(self.button('Cerrar proyección', self.projection.close))
         layout.addWidget(self.label('Para conversar: seleccioná un micrófono y activá Escucha automática en Dispositivos; habilitá Escuchar las respuestas en Ajustes.'))
-        layout.addWidget(self.label('El recorte está ajustado al fondo claro actual y puede conservar restos. Fuente: 172 × 320 píxeles; verificá el enfoque con el proyector.'))
+        layout.addWidget(self.label('Se conserva la imagen completa con su fondo original. Fuente: 172 × 320 píxeles; verificá el enfoque con el proyector.'))
         layout.addStretch()
         self.refresh_projection_screens()
         self.update_projection_framing()

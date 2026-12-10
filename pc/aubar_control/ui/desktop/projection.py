@@ -1,59 +1,10 @@
 """Clean projector output driven by the desktop's existing animation frames."""
-import numpy as np
-
 from PySide6.QtCore import Qt, QRectF
-from PySide6.QtGui import QImage, QPainter
+from PySide6.QtGui import QImage, QPainter, QPainterPath
 from PySide6.QtWidgets import QWidget
 
 
-def connected_region(allowed, seeds):
-    reached = seeds & allowed
-    while True:
-        expanded = reached.copy()
-        expanded[1:] |= reached[:-1]
-        expanded[:-1] |= reached[1:]
-        expanded[:, 1:] |= reached[:, :-1]
-        expanded[:, :-1] |= reached[:, 1:]
-        expanded &= allowed
-        if np.array_equal(expanded, reached):
-            return reached
-        reached = expanded
-
-
-def projection_image(image):
-    """Remove edge-connected light scenery, retaining enclosed face highlights.
-
-    This matte targets the existing light-room footage. It is deliberately not
-    a general person segmenter; new backgrounds need a separately authored matte.
-    Work at source resolution, never at projector resolution.
-    """
-    if image.isNull():
-        return QImage()
-    source = image.convertToFormat(QImage.Format.Format_RGBA8888)
-    pixels = np.frombuffer(source.constBits(), dtype=np.uint8).reshape(
-        source.height(), source.bytesPerLine())[:, :source.width()*4].reshape(
-            source.height(), source.width(), 4).copy()
-    rgb = pixels[..., :3].astype(np.int16)
-    light = (rgb.min(axis=2) >= 155) & (np.ptp(rgb, axis=2) <= 65)
-    light |= pixels[..., 3] == 0
-    background = np.zeros(light.shape, dtype=bool)
-    background[0] = light[0]
-    background[-1] = light[-1]
-    background[:, 0] = light[:, 0]
-    background[:, -1] = light[:, -1]
-    background = connected_region(light, background)
-    foreground = ~background & (pixels[..., 3] > 0)
-    # The authored footage keeps Aubar's torso in the centre. Keep its connected
-    # silhouette and discard isolated remnants of furniture near the frame edges.
-    ys, xs = np.nonzero(foreground)
-    if len(xs):
-        nearest = np.argmin((xs-source.width()*.5)**2 + (ys-source.height()*.5)**2)
-        seed = np.zeros(light.shape, dtype=bool)
-        seed[ys[nearest], xs[nearest]] = True
-        foreground = connected_region(foreground, seed)
-    pixels[~foreground] = 0
-    return QImage(pixels.data, source.width(), source.height(), source.width()*4,
-                  QImage.Format.Format_RGBA8888).copy()
+from .theme import CARD_RADIUS
 
 
 class ProjectionWindow(QWidget):
@@ -86,7 +37,7 @@ class ProjectionWindow(QWidget):
         self.update()
 
     def set_image(self, image):
-        self.image = projection_image(image)
+        self.image = image.copy()
         self.update()
 
     def target_rect(self):
@@ -105,6 +56,10 @@ class ProjectionWindow(QWidget):
             if self.mirror:
                 painter.translate(self.target_rect().center().x()*2, 0)
                 painter.scale(-1, 1)
+            clip = QPainterPath()
+            clip.addRoundedRect(self.target_rect(), CARD_RADIUS, CARD_RADIUS)
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+            painter.setClipPath(clip)
             painter.drawImage(self.target_rect(), self.image)
 
     def keyPressEvent(self, event):

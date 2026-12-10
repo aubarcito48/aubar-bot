@@ -6,7 +6,7 @@ from PySide6.QtGui import QImage, QColor
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
-from pc.aubar_control.ui.desktop.projection import ProjectionWindow, projection_image
+from pc.aubar_control.ui.desktop.projection import ProjectionWindow
 
 
 class ProjectionTests(unittest.TestCase):
@@ -32,14 +32,12 @@ class ProjectionTests(unittest.TestCase):
         image.setPixelColor(1, 1, QColor('#505050'))
         return image
 
-    def test_matte_removes_connected_room_but_keeps_interior_highlights(self):
+    def test_projection_keeps_complete_original_frame_and_background(self):
         source = self.frame()
-        result = projection_image(source)
-        self.assertEqual(result.pixelColor(0, 0).alpha(), 0)
-        self.assertEqual(result.pixelColor(1, 1).alpha(), 0)
-        self.assertEqual(result.pixelColor(10, 10), QColor('white'))
-        self.assertEqual(result.pixelColor(5, 5), QColor('#505050'))
-        self.assertEqual(source.pixelColor(0, 0).alpha(), 255)
+        self.window.set_image(source)
+        self.assertEqual(self.window.image, source)
+        source.fill(QColor('red'))
+        self.assertEqual(self.window.image.pixelColor(0, 0), QColor('#eeeeee'))
 
     def test_centered_proportional_frame_and_pure_black_output(self):
         self.window.resize(800, 600)
@@ -52,7 +50,8 @@ class ProjectionTests(unittest.TestCase):
         self.assertAlmostEqual(rect.width()/rect.height(), 2/3)
         output = self.window.grab().toImage()
         self.assertEqual(output.pixelColor(0, 0), QColor('black'))
-        self.assertEqual(output.pixelColor(210, 10), QColor('black'))
+        self.assertEqual(output.pixelColor(270, 60), QColor('#eeeeee'))
+        self.assertEqual(output.pixelColor(200, 0), QColor('black'))
         self.assertEqual(output.pixelColor(400, 300), QColor('#505050'))
 
     def test_empty_frames_clear_output_and_escape_closes_only_projection(self):

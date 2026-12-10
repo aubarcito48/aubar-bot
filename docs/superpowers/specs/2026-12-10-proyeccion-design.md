@@ -1,5 +1,9 @@
 # Proyección de Aubar Desktop
 
+Actualización aprobada por el usuario: conservar el fondo original del retrato,
+con esquinas redondeadas como en Inicio y negro alrededor. Se retira la extracción
+de fondo descrita en el diseño inicial de abajo; encuadre, espejo y audio continúan.
+
 Diseño aprobado en conversación el 10/12/2026. El usuario pidió implementarlo,
 verificarlo y organizarlo en dos commits con push.
 

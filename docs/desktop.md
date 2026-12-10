@@ -78,12 +78,11 @@ sin usar botones, seleccionar el micrófono y activar **Escucha automática** en
 Dispositivos; habilitar **Escuchar las respuestas** en Ajustes. Abrir la
 proyección no activa el micrófono ni cambia el volumen.
 
-El recorte del fondo es específico para las tomas actuales de habitación clara:
-elimina zonas claras conectadas a los bordes y conserva la silueta central.
-Puede dejar restos de escenografía en zonas encerradas o recortar objetos claros;
-no reemplaza una máscara profesional para una presentación definitiva. La fuente
-actual mide 172 × 320 píxeles: ampliarla no agrega detalle. La proyección física
-y el enfoque deben verificarse con el proyector y el material de reflexión.
+La proyección conserva el cuadro completo con el fondo original de la habitación,
+igual que el retrato del escritorio, con esquinas redondeadas. Solo el espacio
+alrededor de la imagen queda negro: no se elimina ni modifica el fondo del video.
+La fuente actual mide 172 × 320 píxeles: ampliarla no agrega detalle. La proyección
+física y el enfoque deben verificarse con el proyector y el material de reflexión.
 
 Validación del 10/12/2026: 172 pruebas aprobadas (incluye 26 de escritorio y
 proyección) y revisión visual de la sección y la salida con un cuadro real.
