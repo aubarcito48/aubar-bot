@@ -139,6 +139,25 @@ class DesktopLayoutTests(unittest.TestCase):
         self.window.refresh_projection_screens()
         self.assertIn(self.window.projection_screens.currentData(), self.app.screens())
 
+    def test_projector_drag_updates_size_control_and_saved_preference(self):
+        image = QImage(20, 30, QImage.Format.Format_RGBA8888)
+        image.fill(QColor('#eeeeee'))
+        projection = self.window.projection
+        projection.set_image(image)
+        self.window.projection_sliders['scale'].setValue(80)
+        projection.showFullScreen()
+        self.app.processEvents()
+        self.runtime.reset_mock()
+        start = projection.grip_rect().center().toPoint()
+        end = start-QPoint(40, 60)
+        QTest.mousePress(projection, Qt.MouseButton.LeftButton, pos=start)
+        QTest.mouseMove(projection, end)
+        QTest.mouseRelease(projection, Qt.MouseButton.LeftButton, pos=end)
+        self.assertLess(projection.scale_percent, 80)
+        self.assertEqual(self.window.projection_sliders['scale'].value(), projection.scale_percent)
+        self.assertEqual(int(self.settings.value('projection/scale')), projection.scale_percent)
+        self.assertEqual(self.runtime.mock_calls, [])
+
     def test_home_microphone_uses_selected_input_and_stops_same_recording(self):
         self.window.inputs.addItem('Micrófono de prueba', 7)
         self.window.tick()

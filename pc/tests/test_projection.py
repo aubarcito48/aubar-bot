@@ -1,7 +1,7 @@
 """Projector rendering tests without microphone, speakers or external services."""
 import unittest
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QPoint
 from PySide6.QtGui import QImage, QColor
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
@@ -106,6 +106,48 @@ class ProjectionTests(unittest.TestCase):
         self.app.processEvents()
         self.assertEqual(self.window.screen(), screen)
         self.assertTrue(self.window.isFullScreen())
+
+    def drag_grip(self, delta):
+        start = self.window.grip_rect().center().toPoint()
+        QTest.mouseMove(self.window, start)
+        QTest.mousePress(self.window, Qt.MouseButton.LeftButton, pos=start)
+        QTest.mouseMove(self.window, start+delta)
+        QTest.mouseRelease(self.window, Qt.MouseButton.LeftButton, pos=start+delta)
+
+    def test_corner_drag_resizes_both_ways_without_distorting_or_mirroring_grip(self):
+        self.window.resize(800, 600)
+        self.window.set_image(self.frame())
+        self.window.set_framing(70, 0, 0, True)
+        self.window.show()
+        self.app.processEvents()
+        changes = []
+        self.window.scaleChanged.connect(changes.append)
+        self.drag_grip(QPoint(-30, -50))
+        smaller = self.window.scale_percent
+        self.assertLess(smaller, 70)
+        self.drag_grip(QPoint(30, 50))
+        self.assertGreater(self.window.scale_percent, smaller)
+        rect = self.window.target_rect()
+        self.assertAlmostEqual(rect.width()/rect.height(), 2/3)
+        self.assertAlmostEqual(rect.center().x(), 400)
+        self.assertAlmostEqual(rect.center().y(), 300)
+        self.assertTrue(self.window.mirror)
+        self.assertGreaterEqual(len(changes), 2)
+        self.assertIsNone(self.window._drag)
+        self.window.hide_grip()
+        self.assertFalse(self.window._show_grip)
+        self.assertEqual(self.window.cursor().shape(), Qt.CursorShape.BlankCursor)
+
+    def test_drag_outside_grip_does_not_resize(self):
+        self.window.set_image(self.frame())
+        self.window.set_framing(60, 0, 0, False)
+        self.window.show()
+        self.app.processEvents()
+        point = self.window.target_rect().center().toPoint()
+        QTest.mousePress(self.window, Qt.MouseButton.LeftButton, pos=point)
+        QTest.mouseMove(self.window, point+QPoint(30, 30))
+        QTest.mouseRelease(self.window, Qt.MouseButton.LeftButton, pos=point+QPoint(30, 30))
+        self.assertEqual(self.window.scale_percent, 60)
 
 
 if __name__ == '__main__':

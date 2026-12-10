@@ -71,7 +71,14 @@ horizontal se aplican en vivo y se guardan para el próximo arranque. La posici�
 recorre el margen disponible sin recortar el cuadro: para desplazarlo en vertical
 hay que reducir primero el tamaño. **Restablecer encuadre** vuelve al tamaño
 máximo centrado y desactiva el espejo. **Cerrar proyección** también permite
-retirar la salida desde la PC. Los controles nunca aparecen sobre el personaje.
+retirar la salida desde la PC.
+
+En pantalla completa también se puede ajustar el tamaño arrastrando la esquina
+inferior derecha de la imagen, como el tirador de un área de texto. Al acercar
+el mouse aparece la marca diagonal; arrastrar hacia adentro achica y hacia afuera
+agranda, conservando proporciones y fondo original, dentro del rango 20–100 %.
+El tamaño se sincroniza con el control de Proyección y queda guardado. La marca
+y el cursor desaparecen tras 1,5 segundos sin movimiento para presentar la imagen.
 
 La salida usa los mismos cuadros y el mismo audio del asistente. Para hablarle
 sin usar botones, seleccionar el micrófono y activar **Escucha automática** en

@@ -445,6 +445,8 @@ class AubarWindow(QMainWindow):
         for slider in self.projection_sliders.values():
             slider.valueChanged.connect(self.update_projection_framing)
         self.projection_mirror.toggled.connect(self.update_projection_framing)
+        self.projection.scaleChanged.connect(self.projection_sliders['scale'].setValue)
+        layout.addWidget(self.label('En pantalla completa, acercá el mouse a Aubar y arrastrá el tirador de su esquina inferior derecha para cambiar el tamaño.'))
         layout.addWidget(self.button('Restablecer encuadre', self.reset_projection))
         layout.addWidget(self.label('La posición recorre el espacio libre sin recortar la imagen. Para desplazarla en vertical, reducí primero el tamaño.'))
         layout.addWidget(self.button('Proyectar Aubar', self.show_projection, True))
