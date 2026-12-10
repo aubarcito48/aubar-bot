@@ -13,6 +13,17 @@ No es una imagen generada ni evidencia de una conversación con el servicio.
 
 ## Navegación
 
+La identidad del asistente se comparte entre las consultas de texto y la
+conversación hablada: su nombre es **Aubar**, también llamado **Aubar Bot**.
+«Aubar, ¿cómo estás?» se interpreta como un saludo dirigido a él. Si una
+respuesta anterior desconoció ese nombre, la instrucción pide reconocer el
+error y retomar su identidad al recibir «vos sos Aubar».
+
+Validación del 10/12/2026: 177 pruebas locales aprobadas y tres consultas al
+modelo configurado (saludo por nombre, pregunta de nombre y corrección con un
+historial previo equivocado). Las tres reconocieron a Aubar. Esto verifica la
+respuesta del modelo; no incluye una nueva captura física del micrófono.
+
 - **Inicio:** retrato con fondo original, conversación, botón para grabar una
   frase y estados actuales del ESP32, micrófono y cámara.
 - **Conversación:** el mismo historial y borrador con más espacio para escribir.

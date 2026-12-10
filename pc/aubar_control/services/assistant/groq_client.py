@@ -6,7 +6,7 @@ import json
 import socket
 from threading import Event,Lock
 import time
-from .conversation import ConversationRequest, Message, SYSTEM_PROMPT, REQUEST_INTERPRETATION, CONVERSATION_STYLE
+from .conversation import ConversationRequest, Message, SYSTEM_PROMPT, REQUEST_INTERPRETATION, CONVERSATION_STYLE, ASSISTANT_IDENTITY
 from ...models.avatar.ai_avatar import AvatarReply,normalize_reply
 from .groq_efficiency import GroqEfficiency
 from ...integrations.portfolio import ConnectedSources,SourcesCancelled,SOURCE_POLICY,unavailable_reply
@@ -120,7 +120,8 @@ class GroqClient:
             payload['temperature']=.6
             if content_only:
                 payload['messages'][0]['content']=(
-                    'You are Aubar, a friendly desktop assistant. Reply in natural Argentine Spanish with voseo '
+                    ASSISTANT_IDENTITY +
+                    'You are a friendly desktop assistant. Reply in natural Argentine Spanish with voseo '
                     'unless the user requests English. Answer the latest user request using the conversation context. '
                     'Return only the words to be spoken, without JSON, stage directions or descriptions of your acting. '
                     'React to personal news in the spoken words before continuing: for an unexpected prize, '
