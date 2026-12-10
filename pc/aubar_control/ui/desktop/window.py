@@ -19,6 +19,7 @@ from ...services.desktop.runtime import DesktopRuntime
 
 from .theme import STYLE, ASSETS, CARD_RADIUS, load_fonts, navigation_icon
 from .splitters import AdjustableSplitter
+from .projection import ProjectionWindow
 
 
 
@@ -176,6 +177,7 @@ class AubarWindow(QMainWindow):
         self.last_error = ''
         self.closed = False
         self.vision_dialog = None
+        self.projection = ProjectionWindow(self)
         self.setObjectName('aubarDesktop')
         self.setWindowTitle('Aubar · Tu asistente personal')
         self.resize(1280, 860)
@@ -286,6 +288,8 @@ class AubarWindow(QMainWindow):
         self.home_record = self.button('Hablar con Aubar', self.toggle_record, True)
         self.home_record.setEnabled(False)
         self.assistant_layout.addWidget(self.home_record)
+        self.projection_button = self.button('Proyectar Aubar', self.show_projection)
+        self.assistant_layout.addWidget(self.projection_button)
         self.home_mic = self.label('Micrófono desactivado')
         self.home_mic.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.assistant_layout.addWidget(self.home_mic)
@@ -607,6 +611,15 @@ class AubarWindow(QMainWindow):
         self.avatar.center_avatar()
         self.navigate('Inicio')
 
+    def show_projection(self):
+        if self.player is None:
+            self.state.setText('El retrato no está disponible para proyectar.')
+            return
+        self.projection.set_image(self.current_image)
+        self.projection.showFullScreen()
+        self.projection.raise_()
+        self.projection.activateWindow()
+
     def show_mascot(self):
         if self.player is None:
             self.state.setText('El retrato no está disponible. Revisá sus archivos antes de usar la miniatura.')
@@ -780,6 +793,8 @@ class AubarWindow(QMainWindow):
                     bank = self.player.bank
                     self.current_image = QImage(data, bank.width, bank.height, bank.width*4, QImage.Format.Format_RGBA8888).copy()
                     self.avatar.set_image(self.current_image)
+                    if self.projection.isVisible():
+                        self.projection.set_image(self.current_image)
                     if self.mascot.isVisible():
                         self.mascot.image = self.current_image
                         self.mascot.update()
@@ -808,6 +823,7 @@ class AubarWindow(QMainWindow):
         if not self.closed:
             self.closed = True
             self.timer.stop()
+            self.projection.close()
             if self.vision_dialog is not None:
                 self.vision_dialog.shutdown()
             self.settings.setValue('geometry', self.saveGeometry())

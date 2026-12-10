@@ -80,6 +80,36 @@ class DesktopLayoutTests(unittest.TestCase):
         self.assertIs(panel.parentWidget(), self.window.home_content)
         self.assertIn('Respuesta nueva', self.window.chat.toPlainText())
 
+    def test_projection_shares_live_frames_without_changing_audio_or_draft(self):
+        image = QImage(20, 30, QImage.Format.Format_RGBA8888)
+        image.fill(QColor('#505050'))
+        self.window.current_image = image
+        self.window.player = Mock(bank=SimpleNamespace(width=20, height=30))
+        self.window.player.render.return_value = bytes(image.constBits())
+        self.window.composer.setPlainText('Conservar borrador')
+        self.runtime.auto = True
+        self.runtime.reset_mock()
+        self.window.projection_button.click()
+        self.app.processEvents()
+        self.assertTrue(self.window.projection.isFullScreen())
+        self.assertEqual(self.runtime.mock_calls, [])
+        self.window.tick()
+        self.assertEqual(self.window.projection.image.pixelColor(10, 15), QColor('#505050'))
+        QTest.keyClick(self.window.projection, Qt.Key.Key_Escape)
+        self.assertFalse(self.window.projection.isVisible())
+        self.assertTrue(self.runtime.auto)
+        self.assertEqual(self.window.composer.toPlainText(), 'Conservar borrador')
+        self.runtime.close.assert_not_called()
+        self.runtime.stop_voice.assert_not_called()
+        self.window.show_projection()
+        self.window.close()
+        self.assertFalse(self.window.projection.isVisible())
+
+    def test_projection_unavailable_does_not_open_blank_window(self):
+        self.window.projection_button.click()
+        self.assertFalse(self.window.projection.isVisible())
+        self.assertIn('no está disponible', self.window.state.text())
+
     def test_home_microphone_uses_selected_input_and_stops_same_recording(self):
         self.window.inputs.addItem('Micrófono de prueba', 7)
         self.window.tick()

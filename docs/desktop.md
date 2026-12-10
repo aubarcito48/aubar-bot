@@ -54,6 +54,25 @@ En el separador de Aubar/chat, Enter o doble clic restaura el reparto inicial.
 Referencia consultada: `brota/brotaIms/src/app/layouts/panel-layout/` (arrastre,
 teclado, plegado y preferencia persistente), adaptada a separadores nativos Qt.
 
+## Proyección para holografía
+
+En **Inicio → Proyectar Aubar** se abre una ventana independiente, en pantalla
+completa, con fondo negro puro, sin cursor ni controles. Aubar aparece centrado
+y conserva sus proporciones. **Esc** cierra solo esta ventana: el escritorio y
+la conversación siguen funcionando. Cerrar el escritorio cierra ambas ventanas.
+
+La salida usa los mismos cuadros y el mismo audio del asistente. Para hablarle
+sin usar botones, seleccionar el micrófono y activar **Escucha automática** en
+Dispositivos; habilitar **Escuchar las respuestas** en Ajustes. Abrir la
+proyección no activa el micrófono ni cambia el volumen.
+
+El recorte del fondo es específico para las tomas actuales de habitación clara:
+elimina zonas claras conectadas a los bordes y conserva la silueta central.
+Puede dejar restos de escenografía en zonas encerradas o recortar objetos claros;
+no reemplaza una máscara profesional para una presentación definitiva. La fuente
+actual mide 172 × 320 píxeles: ampliarla no agrega detalle. La proyección física
+y el enfoque deben verificarse con el proyector y el material de reflexión.
+
 ## Abrir la nueva versión
 
 Cerrar la instancia anterior desde su ventana y ejecutar en la raíz de `botbar`:
